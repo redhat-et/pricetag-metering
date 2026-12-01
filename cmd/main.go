@@ -85,8 +85,17 @@ func main() {
 		os.Exit(1)
 	}
 	if cfg.M2MAuthRequired && cfg.M2MSharedSecret == "" {
-		slog.Error("M2M_AUTH_REQUIRED is enabled but M2M_SHARED_SECRET is empty")
+		slog.Error("M2M_AUTH_REQUIRED is enabled (the default) but M2M_SHARED_SECRET is empty; set the secret, or explicitly set M2M_AUTH_REQUIRED=false for local development")
 		os.Exit(1)
+	}
+	if !cfg.M2MAuthRequired {
+		slog.Warn("M2M_AUTH_REQUIRED is false: gateway entitlement reads and usage-event ingestion accept unauthenticated callers")
+	}
+	if cfg.MaaSAPITLS.InsecureSkipVerify {
+		slog.Warn("MAAS_API_INSECURE_SKIP_VERIFY is true: maas-api TLS verification is disabled; prefer MAAS_API_CA_FILE")
+	}
+	if cfg.MaaSValidateAllowHTTP {
+		slog.Warn("MAAS_VALIDATE_ALLOW_HTTP is true: dashboard API keys are sent to a plaintext validator")
 	}
 	if err := cfg.Validate(); err != nil {
 		slog.Error("invalid configuration", "error", err)

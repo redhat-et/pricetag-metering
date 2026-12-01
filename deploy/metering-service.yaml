@@ -20,7 +20,23 @@ spec:
           ports:
             - containerPort: 8080
             - containerPort: 9902
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           env:
+            # The gateway endpoints expose per-user financial data and accept
+            # billing events; they are authenticated by default. The gateway
+            # must send this bearer token.
+            - name: M2M_AUTH_REQUIRED
+              value: "true"
+            - name: M2M_SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: metering-internal-auth
+                  key: token
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

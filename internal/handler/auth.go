@@ -90,23 +90,17 @@ func NewAuthHandler(cfg config.Config) *AuthHandler {
 		}
 		slog.Warn("SESSION_SECRET not set — using random secret (sessions won't survive restarts)")
 	}
-	// The login validator talks to the same MaaS endpoint as the API client.
-	// Standalone deployments honor the configured TLS knobs (CA bundle or
-	// skip-verify, which are mutually exclusive by config validation); cluster
-	// mode keeps default system verification, exactly as before standalone
-	// management existed. Both modes keep environment proxy support: login
-	// validation ran on http.DefaultTransport before standalone management
-	// existed, and DefaultTransport reads HTTPS_PROXY and NO_PROXY.
-	loginTLS := maasapi.TLSOptions{}
-	if cfg.StandaloneManagement() {
-		loginTLS = maasapi.TLSOptions{
+	// The login validator talks to the same MaaS endpoint as the API client and
+	// must verify the server in every deployment mode. Redirects stay disabled:
+	// the request body is the user's API key, and a redirect would re-send it to
+	// another origin. Environment proxy support is preserved for deployments
+	// that must egress through a proxy.
+	httpClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
+		TLSOptions: maasapi.TLSOptions{
 			CAFile:             cfg.MaaSAPITLS.CAFile,
 			InsecureSkipVerify: cfg.MaaSAPITLS.InsecureSkipVerify,
-		}
-	}
-	httpClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
-		TLSOptions:      loginTLS,
-		FollowRedirects: !cfg.StandaloneManagement(),
+		},
+		FollowRedirects: false,
 		UseEnvProxy:     true,
 	})
 	if err != nil {
@@ -117,8 +111,10 @@ func NewAuthHandler(cfg config.Config) *AuthHandler {
 				return http.ErrUseLastResponse
 			},
 		}
-	} else if !cfg.StandaloneManagement() {
-		httpClient.CheckRedirect = nil
+	} else {
+		httpClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
 	}
 	return &AuthHandler{
 		cfg:        cfg,
@@ -239,9 +235,17 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	validateURL := os.Getenv("MAAS_VALIDATE_URL")
+	validateURL := strings.TrimSpace(h.cfg.MaaSValidateURL)
 	if validateURL == "" {
-		validateURL = "http://maas-api:8080/internal/v1/api-keys/validate"
+		validateURL = strings.TrimSpace(os.Getenv("MAAS_VALIDATE_URL"))
+	}
+	if validateURL == "" {
+		validateURL = "https://maas-api:8080/internal/v1/api-keys/validate"
+	}
+	if err := config.ValidateMaaSValidateURL(validateURL, h.cfg.MaaSValidateAllowHTTP); err != nil {
+		slog.Error("login validator is misconfigured", "error", err)
+		http.Error(w, "login is temporarily unavailable", http.StatusServiceUnavailable)
+		return
 	}
 
 	body, _ := json.Marshal(map[string]string{"key": apiKey})
