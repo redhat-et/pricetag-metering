@@ -32,7 +32,8 @@ spec:
             # must send this bearer token.
             - name: M2M_AUTH_REQUIRED
               value: "true"
-            # Create this Secret before applying the manifest:
+            # Create this Secret before applying the manifest (template:
+            # deploy/examples/metering-internal-auth-secret.yaml):
             #   oc create secret generic metering-internal-auth \
             #     --from-literal=token="$(openssl rand -hex 32)"
             - name: M2M_SHARED_SECRET

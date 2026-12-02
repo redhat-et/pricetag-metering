@@ -41,8 +41,13 @@ docker compose up
 ### Kubernetes
 
 ```bash
+# Create the gateway bearer Secret first (see docs/security-hardening.md);
+# the service fails closed without it.
 kubectl apply -f deploy/
 ```
+
+`deploy/examples/` is not applied by that command; it holds templates that
+must never create a usable credential on their own.
 
 ### Environment Variables
 

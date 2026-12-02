@@ -16,7 +16,9 @@ default:
   deployment serves no gateway routes).
 - Create the secret before applying the manifest:
   `oc create secret generic metering-internal-auth --from-literal=token="$(openssl rand -hex 32)"`.
-  `deploy/metering-internal-auth-secret.example.yaml` is the template.
+  `deploy/examples/metering-internal-auth-secret.yaml` is the template. It is
+  deliberately outside `deploy/` because `kubectl apply -f deploy/` is not
+  recursive; its empty value fails closed if applied by mistake.
 - The gateway must send `Authorization: Bearer $M2M_SHARED_SECRET` on every
   request. Coordinate the rollout: enable the header in the gateway first in a
   canary, then roll the metering service.
