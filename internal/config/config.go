@@ -922,7 +922,7 @@ func parseEnvFloat(key string) (float64, bool) {
 	return v, true
 }
 
-// validateMaaSValidateURL refuses a plaintext login validator except for an
+// ValidateMaaSValidateURL refuses a plaintext login validator except for an
 // explicit development opt-in or a loopback endpoint. The submitted body is
 // the user's API key, so a cleartext URL is a credential-disclosure path.
 func ValidateMaaSValidateURL(raw string, allowHTTP bool) error {

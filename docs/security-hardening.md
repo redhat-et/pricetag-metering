@@ -12,7 +12,11 @@ financial data and accept billing events, so they are authenticated by
 default:
 
 - `M2M_AUTH_REQUIRED` defaults to `true`. Startup fails when it is on and
-  `M2M_SHARED_SECRET` is empty.
+  `M2M_SHARED_SECRET` is empty (API-serving modes only; a rollup/worker
+  deployment serves no gateway routes).
+- Create the secret before applying the manifest:
+  `oc create secret generic metering-internal-auth --from-literal=token="$(openssl rand -hex 32)"`.
+  `deploy/metering-internal-auth-secret.example.yaml` is the template.
 - The gateway must send `Authorization: Bearer $M2M_SHARED_SECRET` on every
   request. Coordinate the rollout: enable the header in the gateway first in a
   canary, then roll the metering service.
@@ -49,6 +53,13 @@ gateway contract expects them. A follow-up should return only
 
 ## Local development
 
-`docker-compose.yaml` keeps `M2M_AUTH_REQUIRED=false` and a loopback
-validator; that baseline is for laptops only and must never be copied to a
-cluster. `docker-compose.standalone.yaml` keeps authentication on.
+`docker-compose.yaml` keeps `M2M_AUTH_REQUIRED=false` and points the validator
+at the local `maas-api` stub over plaintext on a non-loopback compose host, so
+it sets `MAAS_VALIDATE_ALLOW_HTTP=true` explicitly. That baseline is for laptops
+only and must never be copied to a cluster.
+`docker-compose.standalone.yaml` keeps M2M authentication on and sets the same
+plaintext opt-in for the local stub.
+
+Running the service directly (`go run ./cmd`) needs either
+`M2M_AUTH_REQUIRED=false` or a local `M2M_SHARED_SECRET`; the default is
+fail-closed.

@@ -84,12 +84,17 @@ func main() {
 		slog.Error("DATABASE_URL is required")
 		os.Exit(1)
 	}
-	if cfg.M2MAuthRequired && cfg.M2MSharedSecret == "" {
-		slog.Error("M2M_AUTH_REQUIRED is enabled (the default) but M2M_SHARED_SECRET is empty; set the secret, or explicitly set M2M_AUTH_REQUIRED=false for local development")
-		os.Exit(1)
-	}
-	if !cfg.M2MAuthRequired {
-		slog.Warn("M2M_AUTH_REQUIRED is false: gateway entitlement reads and usage-event ingestion accept unauthenticated callers")
+	// A rollup/worker deployment serves no API routes, so the gateway boundary
+	// does not exist there and the M2M secret is not required.
+	servesAPI := cfg.MeteringMode.ServesAPIRoutes()
+	if servesAPI {
+		if cfg.M2MAuthRequired && cfg.M2MSharedSecret == "" {
+			slog.Error("M2M_AUTH_REQUIRED is enabled (the default) but M2M_SHARED_SECRET is empty; set the secret, or explicitly set M2M_AUTH_REQUIRED=false for local development")
+			os.Exit(1)
+		}
+		if !cfg.M2MAuthRequired {
+			slog.Warn("M2M_AUTH_REQUIRED is false: gateway entitlement reads and usage-event ingestion accept unauthenticated callers")
+		}
 	}
 	if cfg.MaaSAPITLS.InsecureSkipVerify {
 		slog.Warn("MAAS_API_INSECURE_SKIP_VERIFY is true: maas-api TLS verification is disabled; prefer MAAS_API_CA_FILE")

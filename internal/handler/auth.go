@@ -46,10 +46,14 @@ type sessionPayload struct {
 }
 
 type AuthHandler struct {
-	cfg        config.Config
-	secret     []byte
-	httpClient *http.Client
-	oidc       *oidcProvider
+	cfg    config.Config
+	secret []byte
+	// httpClient is the OIDC client (system roots, normal redirect handling).
+	// validatorClient is the dashboard login validator, which carries the MaaS
+	// TLS options and never follows redirects (its body is the user's key).
+	httpClient      *http.Client
+	validatorClient *http.Client
+	oidc            *oidcProvider
 	// orgStore backs the post-login manager redirect: people whose directory
 	// record has reports land on /manager, the view they actually came for.
 	// Optional — a nil store (or a lookup failure) keeps the old behaviour
@@ -90,12 +94,22 @@ func NewAuthHandler(cfg config.Config) *AuthHandler {
 		}
 		slog.Warn("SESSION_SECRET not set — using random secret (sessions won't survive restarts)")
 	}
-	// The login validator talks to the same MaaS endpoint as the API client and
-	// must verify the server in every deployment mode. Redirects stay disabled:
-	// the request body is the user's API key, and a redirect would re-send it to
-	// another origin. Environment proxy support is preserved for deployments
-	// that must egress through a proxy.
+	// The OIDC client is deliberately independent of the MaaS TLS knobs: a
+	// deployment that opts into MAAS_API_INSECURE_SKIP_VERIFY for the
+	// in-cluster maas-api must never disable verification of the corporate IdP.
+	// Redirect following stays at the default for discovery/token endpoints.
 	httpClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
+		UseEnvProxy:     true,
+		FollowRedirects: true,
+	})
+	if err != nil {
+		slog.Error("OIDC client configuration invalid", "error", err)
+		httpClient = &http.Client{Timeout: 10 * time.Second}
+	}
+	// The login validator talks to maas-api and must verify the server in every
+	// deployment mode. Redirects stay disabled: the request body is the user's
+	// API key, and a redirect would re-send it to another origin.
+	validatorClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
 		TLSOptions: maasapi.TLSOptions{
 			CAFile:             cfg.MaaSAPITLS.CAFile,
 			InsecureSkipVerify: cfg.MaaSAPITLS.InsecureSkipVerify,
@@ -105,21 +119,16 @@ func NewAuthHandler(cfg config.Config) *AuthHandler {
 	})
 	if err != nil {
 		slog.Error("login validator TLS configuration invalid", "error", err)
-		httpClient = &http.Client{
-			Timeout: 10 * time.Second,
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
-	} else {
-		httpClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		}
+		validatorClient = &http.Client{Timeout: 10 * time.Second}
+	}
+	validatorClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
 	return &AuthHandler{
-		cfg:        cfg,
-		secret:     secret,
-		httpClient: httpClient,
+		cfg:             cfg,
+		secret:          secret,
+		httpClient:      httpClient,
+		validatorClient: validatorClient,
 	}
 }
 
@@ -257,7 +266,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := h.httpClient.Do(req)
+	resp, err := h.validatorClient.Do(req)
 	if err != nil {
 		slog.Error("maas-api validate failed", "error", err)
 		http.Redirect(w, r, "/login?error=invalid", http.StatusFound)
