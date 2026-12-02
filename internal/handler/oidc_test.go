@@ -231,3 +231,33 @@ func TestOIDCLoginBuildsAuthorizationCodePKCERequest(t *testing.T) {
 		t.Fatalf("expected signed OIDC state cookie, got %v", response.Result().Cookies())
 	}
 }
+
+func TestLoginPageHidesKeyLoginWhenSSOEnabled(t *testing.T) {
+	h := newTestOIDCHandler(t, false)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/login", nil)
+	req.Host = "localhost:8080"
+	h.HandleLogin(rec, req)
+	body := rec.Body.String()
+	if strings.Contains(body, `name="api_key"`) {
+		t.Fatal("API-key form must be hidden when SSO is configured and KEY_LOGIN_ENABLED is false")
+	}
+	if !strings.Contains(body, "Sign in with Red Hat SSO") {
+		t.Fatalf("SSO login missing:\n%s", body)
+	}
+	if strings.Contains(body, "<!-- KEY_LOGIN -->") || strings.Contains(body, "<!-- /KEY_LOGIN -->") {
+		t.Fatal("key-login placeholders were not resolved")
+	}
+}
+
+func TestLoginPostRejectsKeyWhenDisabled(t *testing.T) {
+	h := newTestOIDCHandler(t, false)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("api_key=test"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Host = "localhost:8080"
+	h.HandleLogin(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}

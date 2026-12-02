@@ -194,6 +194,18 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "login page not found", http.StatusInternalServerError)
 			return
 		}
+		if !keyLoginDisabled(h.cfg, h.oidc) {
+			data = bytes.Replace(data, []byte("<!-- KEY_LOGIN -->"), nil, 1)
+			data = bytes.Replace(data, []byte("<!-- /KEY_LOGIN -->"), nil, 1)
+		} else {
+			// A key-derived session carries no IdP groups; hide the form so
+			// users cannot bypass SSO and land in a broken key page.
+			start := bytes.Index(data, []byte("<!-- KEY_LOGIN -->"))
+			end := bytes.Index(data, []byte("<!-- /KEY_LOGIN -->"))
+			if start >= 0 && end > start {
+				data = append(data[:start], data[end+len("<!-- /KEY_LOGIN -->"):]...)
+			}
+		}
 		if h.oidc != nil {
 			data = bytes.Replace(data, []byte("<!-- OIDC_LOGIN -->"), []byte(`<a class="sso-button" href="/oauth/login">Sign in with Red Hat SSO</a>`), 1)
 		} else {
@@ -214,6 +226,10 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if keyLoginDisabled(h.cfg, h.oidc) {
+		http.Error(w, "API-key login is disabled; sign in with SSO", http.StatusForbidden)
 		return
 	}
 
@@ -279,6 +295,13 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	slog.Info("user logged in", "username", result.Username)
 	h.setCookie(w, result.Username, result.Groups, "", "api_key")
 	http.Redirect(w, r, h.loginDestination(r, result.Username), http.StatusFound)
+}
+
+// keyLoginDisabled disables the API-key form only when SSO is configured and
+// the operator has turned key login off. A deployment without OIDC keeps the
+// key path as its only login method.
+func keyLoginDisabled(cfg config.Config, oidc *oidcProvider) bool {
+	return oidc != nil && !cfg.KeyLoginEnabled
 }
 
 // loginDestination is where a successful login lands. Admins land on the
