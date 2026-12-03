@@ -546,6 +546,7 @@ func TestAPIKeysAvailableToEveryUser(t *testing.T) {
 		"state.tab = tab === 'keys' && state.keysAllowed ? 'keys' : 'usage';",
 		`id="reauth-banner"`,
 		"/oauth/login?reauth=1",
+		"d.ssoEnabled",
 	} {
 		if !bytes.Contains(data, []byte(want)) {
 			t.Errorf("account.html is missing self-service API key markup %q", want)

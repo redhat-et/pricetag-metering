@@ -261,3 +261,17 @@ func TestLoginPostRejectsKeyWhenDisabled(t *testing.T) {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 }
+
+func TestOIDCLoginReauthForcesPrompt(t *testing.T) {
+	h := newTestOIDCHandler(t, false)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/oauth/login?reauth=1", nil)
+	req.Host = "localhost:8080"
+	h.HandleOIDCLogin(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Location"), "prompt=login") {
+		t.Fatalf("reauth URL missing prompt=login: %s", rec.Header().Get("Location"))
+	}
+}

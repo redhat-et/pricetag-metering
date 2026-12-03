@@ -49,11 +49,10 @@ type AccessPolicy struct {
 }
 
 // DefaultBlockedEnmaasCountries is the EnMaaS eligibility blocklist seeded on a
-// database that has never had one. Atlas's Works Council gate currently blocks
-// only NL (PCO-2112); dashboard availability is managed independently.
-// Empty by default: Works Council approvals and country policy are deployment
-// decisions, managed by the ops team in Admin -> Access policies. Seeding a
-// country here would silently gate a fresh deployment.
+// database that has never had one. It is empty by default: Works Council
+// approvals and country policy are deployment decisions, managed by the ops
+// team in Admin -> Access policies. Seeding a country here would silently gate
+// a fresh deployment.
 var DefaultBlockedEnmaasCountries = []string{}
 
 var enmaasCountriesSeededKey = "initial_enmaas_countries_seeded"

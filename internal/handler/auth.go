@@ -208,8 +208,15 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		if h.oidc != nil {
 			data = bytes.Replace(data, []byte("<!-- OIDC_LOGIN -->"), []byte(`<a class="sso-button" href="/oauth/login">Sign in with Red Hat SSO</a>`), 1)
+			data = bytes.Replace(data, []byte("<!-- SSO_UNAVAILABLE -->"), nil, 1)
 		} else {
 			data = bytes.Replace(data, []byte("<!-- OIDC_LOGIN -->"), nil, 1)
+			if h.cfg.OIDC.Enabled {
+				data = bytes.Replace(data, []byte("<!-- SSO_UNAVAILABLE -->"),
+					[]byte(`<div class="error" style="border-color:#d29922;color:#d29922;background:rgba(210,153,34,.08)">SSO is temporarily unavailable; sign in with your API key.</div>`), 1)
+			} else {
+				data = bytes.Replace(data, []byte("<!-- SSO_UNAVAILABLE -->"), nil, 1)
+			}
 		}
 		// Local/demo shortcuts only: the mock IdP picker is shown below the
 		// production SSO link when explicitly enabled.
@@ -502,7 +509,11 @@ func (h *AuthHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 		// trustworthy group claims. Force one fresh SSO login so the new token
 		// carries groups; the same rule retires all sessions created before
 		// the login-method field existed.
-		if h.cfg.OIDC.Enabled {
+		// Only enforce the SSO-only rule while the OIDC provider is actually
+		// available. If it is enabled but failed to initialize, the documented
+		// degradation path is API-key login; rejecting those sessions here
+		// would lock everyone out (the reauth URL would 404).
+		if h.cfg.OIDC.Enabled && h.oidc != nil {
 			validMethod := session.Method == "oidc" ||
 				(session.Method == "api_key" && h.cfg.KeyLoginEnabled)
 			if !validMethod {

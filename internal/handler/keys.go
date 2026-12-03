@@ -186,6 +186,7 @@ func (h *KeysHandler) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 		"isSuperAdmin":      IsPartnerSuperAdmin(r.Context(), h.cfg, h.store, r),
 		"keyServiceEnabled": h.cfg.KeyService.Enabled(),
 		"deploymentMode":    deploymentModeName(h.cfg.DeploymentMode),
+		"ssoEnabled":        h.cfg.OIDC.Enabled,
 		"impersonating":     impersonating,
 		"real_user":         "",
 		// "First Last" for the identity the page is showing (the impersonated

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/redhat-et/pricetag-metering/internal/config"
@@ -77,12 +78,7 @@ func TestRequireAuthGroupsHeaderIsValidJSON(t *testing.T) {
 }
 
 func TestRequireAuthForcesSSOForLegacyOrKeySessions(t *testing.T) {
-	t.Setenv("SESSION_SECRET", "test-session-secret")
-	h := NewAuthHandler(config.Config{
-		OIDC:            config.OIDC{Enabled: true},
-		KeyLoginEnabled: false,
-		UserHeader:      "X-User",
-	})
+	h := newTestOIDCHandler(t, false)
 	next := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
 
 	for _, method := range []string{"", "session", "api_key"} {
@@ -118,18 +114,44 @@ func TestRequireAuthForcesSSOForLegacyOrKeySessions(t *testing.T) {
 		t.Fatalf("OIDC session rejected: %d", rec.Code)
 	}
 
-	keyAllowed := NewAuthHandler(config.Config{
-		OIDC:            config.OIDC{Enabled: true},
-		KeyLoginEnabled: true,
-		UserHeader:      "X-User",
-	})
+	h.cfg.KeyLoginEnabled = true
 	w = httptest.NewRecorder()
-	keyAllowed.setCookie(w, "alice", nil, "", "api_key")
+	h.setCookie(w, "alice", nil, "", "api_key")
 	req = httptest.NewRequest("GET", "/account", nil)
 	req.AddCookie(w.Result().Cookies()[0])
 	rec = httptest.NewRecorder()
-	keyAllowed.RequireAuth(next)(rec, req)
+	h.RequireAuth(next)(rec, req)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("explicit key login session rejected: %d", rec.Code)
+	}
+}
+
+// When OIDC is enabled but the provider failed to initialize, the login page
+// and the session gate must agree: key login is the documented fallback.
+func TestProviderUnavailableKeepsKeyLoginFallback(t *testing.T) {
+	t.Setenv("SESSION_SECRET", "test-session-secret")
+	h := NewAuthHandler(config.Config{OIDC: config.OIDC{Enabled: true}, UserHeader: "X-User"})
+	if h.oidc != nil {
+		t.Fatal("test requires an uninitialized provider")
+	}
+	rec := httptest.NewRecorder()
+	h.HandleLogin(rec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `name="api_key"`) {
+		t.Fatal("key login form must remain available when SSO is unavailable")
+	}
+	if !strings.Contains(body, "SSO is temporarily unavailable") {
+		t.Fatal("missing SSO-unavailable notice")
+	}
+
+	next := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
+	w := httptest.NewRecorder()
+	h.setCookie(w, "alice", nil, "", "api_key")
+	req := httptest.NewRequest("GET", "/account", nil)
+	req.AddCookie(w.Result().Cookies()[0])
+	gate := httptest.NewRecorder()
+	h.RequireAuth(next)(gate, req)
+	if gate.Code != http.StatusNoContent {
+		t.Fatalf("api_key fallback rejected during provider outage: %d", gate.Code)
 	}
 }

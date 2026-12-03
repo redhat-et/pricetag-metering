@@ -230,9 +230,9 @@
 <main class="pg">
   <div class="banner hidden" id="reauth-banner" role="alert">
     <b>Your SSO session is missing group information.</b>
-    EnMaaS API keys need the groups claim from your identity provider.
-    <a href="/oauth/login?reauth=1" style="color:var(--blu);font-weight:700">Sign in again with SSO</a>
-    to refresh it.
+    <span id="reauth-copy">EnMaaS API keys need the groups claim from your identity provider.</span>
+    <a id="reauth-link" href="/oauth/login?reauth=1" style="color:var(--blu);font-weight:700">Sign in again with SSO</a>
+    <span id="reauth-tail">to refresh it.</span>
   </div>
   <div class="scope-note" role="note">
     <span class="ico" aria-hidden="true">ⓘ</span>
@@ -678,6 +678,13 @@
         // hide the keys surface and ask for a fresh SSO login.
         $('tab-keys').style.display='none';
         $('reauth-banner').className='banner';
+        if(!d.ssoEnabled){
+          // No SSO configured: the reauth URL would 404. Tell the user who can
+          // fix group membership instead of offering a dead link.
+          $('reauth-copy').textContent = 'API keys need group information from the identity provider.';
+          $('reauth-link').style.display='none';
+          $('reauth-tail').textContent = 'Contact the EnMaaS team to correct your group membership.';
+        }
         if(state.tab==='keys') setTab('usage', false);
       }
       if(d.isManager || d.isSuperAdmin) $('nav-team').style.display='';
