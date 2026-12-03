@@ -75,3 +75,61 @@ func TestRequireAuthGroupsHeaderIsValidJSON(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})(httptest.NewRecorder(), request)
 }
+
+func TestRequireAuthForcesSSOForLegacyOrKeySessions(t *testing.T) {
+	t.Setenv("SESSION_SECRET", "test-session-secret")
+	h := NewAuthHandler(config.Config{
+		OIDC:            config.OIDC{Enabled: true},
+		KeyLoginEnabled: false,
+		UserHeader:      "X-User",
+	})
+	next := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
+
+	for _, method := range []string{"", "session", "api_key"} {
+		t.Run("method="+method, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			h.setCookie(w, "alice", nil, "", method)
+			req := httptest.NewRequest("GET", "/account", nil)
+			req.AddCookie(w.Result().Cookies()[0])
+			rec := httptest.NewRecorder()
+			h.RequireAuth(next)(rec, req)
+			if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/oauth/login?reauth=1" {
+				t.Fatalf("status=%d location=%q, want 302 to reauth", rec.Code, rec.Header().Get("Location"))
+			}
+			cleared := false
+			for _, c := range rec.Result().Cookies() {
+				if c.Name == cookieName && c.MaxAge < 0 {
+					cleared = true
+				}
+			}
+			if !cleared {
+				t.Fatal("rejected session cookie was not cleared")
+			}
+		})
+	}
+
+	w := httptest.NewRecorder()
+	h.setCookie(w, "alice", nil, "", "oidc")
+	req := httptest.NewRequest("GET", "/account", nil)
+	req.AddCookie(w.Result().Cookies()[0])
+	rec := httptest.NewRecorder()
+	h.RequireAuth(next)(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("OIDC session rejected: %d", rec.Code)
+	}
+
+	keyAllowed := NewAuthHandler(config.Config{
+		OIDC:            config.OIDC{Enabled: true},
+		KeyLoginEnabled: true,
+		UserHeader:      "X-User",
+	})
+	w = httptest.NewRecorder()
+	keyAllowed.setCookie(w, "alice", nil, "", "api_key")
+	req = httptest.NewRequest("GET", "/account", nil)
+	req.AddCookie(w.Result().Cookies()[0])
+	rec = httptest.NewRecorder()
+	keyAllowed.RequireAuth(next)(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("explicit key login session rejected: %d", rec.Code)
+	}
+}

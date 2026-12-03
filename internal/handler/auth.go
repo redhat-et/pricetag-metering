@@ -478,12 +478,38 @@ func (h *AuthHandler) oidcLogoutURL() (string, error) {
 // sets the identity headers so downstream handlers (Partner role checks,
 // whoami, etc.)
 // work unchanged.
+// clearSessionCookie expires the browser session without contacting the IdP.
+func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     cookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.cfg.SessionCookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
 func (h *AuthHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session := h.readCookie(r)
 		if session == nil {
 			http.Redirect(w, r, "/login", http.StatusFound)
 			return
+		}
+		// When SSO is configured, a key-derived or pre-method session has no
+		// trustworthy group claims. Force one fresh SSO login so the new token
+		// carries groups; the same rule retires all sessions created before
+		// the login-method field existed.
+		if h.cfg.OIDC.Enabled {
+			validMethod := session.Method == "oidc" ||
+				(session.Method == "api_key" && h.cfg.KeyLoginEnabled)
+			if !validMethod {
+				h.clearSessionCookie(w)
+				http.Redirect(w, r, "/oauth/login?reauth=1", http.StatusFound)
+				return
+			}
 		}
 		if h.cfg.StandaloneManagement() {
 			if h.orgStore == nil {
