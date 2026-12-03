@@ -46,10 +46,14 @@ type sessionPayload struct {
 }
 
 type AuthHandler struct {
-	cfg        config.Config
-	secret     []byte
-	httpClient *http.Client
-	oidc       *oidcProvider
+	cfg    config.Config
+	secret []byte
+	// httpClient is the OIDC client (system roots, normal redirect handling).
+	// validatorClient is the dashboard login validator, which carries the MaaS
+	// TLS options and never follows redirects (its body is the user's key).
+	httpClient      *http.Client
+	validatorClient *http.Client
+	oidc            *oidcProvider
 	// orgStore backs the post-login manager redirect: people whose directory
 	// record has reports land on /manager, the view they actually came for.
 	// Optional — a nil store (or a lookup failure) keeps the old behaviour
@@ -90,40 +94,41 @@ func NewAuthHandler(cfg config.Config) *AuthHandler {
 		}
 		slog.Warn("SESSION_SECRET not set — using random secret (sessions won't survive restarts)")
 	}
-	// The login validator talks to the same MaaS endpoint as the API client.
-	// Standalone deployments honor the configured TLS knobs (CA bundle or
-	// skip-verify, which are mutually exclusive by config validation); cluster
-	// mode keeps default system verification, exactly as before standalone
-	// management existed. Both modes keep environment proxy support: login
-	// validation ran on http.DefaultTransport before standalone management
-	// existed, and DefaultTransport reads HTTPS_PROXY and NO_PROXY.
-	loginTLS := maasapi.TLSOptions{}
-	if cfg.StandaloneManagement() {
-		loginTLS = maasapi.TLSOptions{
+	// The OIDC client is deliberately independent of the MaaS TLS knobs: a
+	// deployment that opts into MAAS_API_INSECURE_SKIP_VERIFY for the
+	// in-cluster maas-api must never disable verification of the corporate IdP.
+	// Redirect following stays at the default for discovery/token endpoints.
+	httpClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
+		UseEnvProxy:     true,
+		FollowRedirects: true,
+	})
+	if err != nil {
+		slog.Error("OIDC client configuration invalid", "error", err)
+		httpClient = &http.Client{Timeout: 10 * time.Second}
+	}
+	// The login validator talks to maas-api and must verify the server in every
+	// deployment mode. Redirects stay disabled: the request body is the user's
+	// API key, and a redirect would re-send it to another origin.
+	validatorClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
+		TLSOptions: maasapi.TLSOptions{
 			CAFile:             cfg.MaaSAPITLS.CAFile,
 			InsecureSkipVerify: cfg.MaaSAPITLS.InsecureSkipVerify,
-		}
-	}
-	httpClient, err := maasapi.NewHTTPClient(maasapi.ClientOptions{
-		TLSOptions:      loginTLS,
-		FollowRedirects: !cfg.StandaloneManagement(),
+		},
+		FollowRedirects: false,
 		UseEnvProxy:     true,
 	})
 	if err != nil {
 		slog.Error("login validator TLS configuration invalid", "error", err)
-		httpClient = &http.Client{
-			Timeout: 10 * time.Second,
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
-	} else if !cfg.StandaloneManagement() {
-		httpClient.CheckRedirect = nil
+		validatorClient = &http.Client{Timeout: 10 * time.Second}
+	}
+	validatorClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
 	return &AuthHandler{
-		cfg:        cfg,
-		secret:     secret,
-		httpClient: httpClient,
+		cfg:             cfg,
+		secret:          secret,
+		httpClient:      httpClient,
+		validatorClient: validatorClient,
 	}
 }
 
@@ -262,9 +267,17 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	validateURL := os.Getenv("MAAS_VALIDATE_URL")
+	validateURL := strings.TrimSpace(h.cfg.MaaSValidateURL)
 	if validateURL == "" {
-		validateURL = "http://maas-api:8080/internal/v1/api-keys/validate"
+		validateURL = strings.TrimSpace(os.Getenv("MAAS_VALIDATE_URL"))
+	}
+	if validateURL == "" {
+		validateURL = "https://maas-api:8080/internal/v1/api-keys/validate"
+	}
+	if err := config.ValidateMaaSValidateURL(validateURL, h.cfg.MaaSValidateAllowHTTP); err != nil {
+		slog.Error("login validator is misconfigured", "error", err)
+		http.Error(w, "login is temporarily unavailable", http.StatusServiceUnavailable)
+		return
 	}
 
 	body, _ := json.Marshal(map[string]string{"key": apiKey})
@@ -276,7 +289,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := h.httpClient.Do(req)
+	resp, err := h.validatorClient.Do(req)
 	if err != nil {
 		slog.Error("maas-api validate failed", "error", err)
 		http.Redirect(w, r, "/login?error=invalid", http.StatusFound)
@@ -481,10 +494,6 @@ func (h *AuthHandler) oidcLogoutURL() (string, error) {
 	return target.String(), nil
 }
 
-// RequireAuth gates a handler behind a valid session cookie. On success it
-// sets the identity headers so downstream handlers (Partner role checks,
-// whoami, etc.)
-// work unchanged.
 // clearSessionCookie expires the browser session without contacting the IdP.
 func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
@@ -498,6 +507,9 @@ func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter) {
 	})
 }
 
+// RequireAuth gates a handler behind a valid session cookie. On success it
+// sets the identity headers so downstream handlers (Partner role checks,
+// whoami, etc.) work unchanged.
 func (h *AuthHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session := h.readCookie(r)
@@ -508,11 +520,9 @@ func (h *AuthHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 		// When SSO is configured, a key-derived or pre-method session has no
 		// trustworthy group claims. Force one fresh SSO login so the new token
 		// carries groups; the same rule retires all sessions created before
-		// the login-method field existed.
-		// Only enforce the SSO-only rule while the OIDC provider is actually
-		// available. If it is enabled but failed to initialize, the documented
-		// degradation path is API-key login; rejecting those sessions here
-		// would lock everyone out (the reauth URL would 404).
+		// the login-method field existed. Enforce this only while the provider
+		// is actually available: if InitOIDC failed, API-key login is the
+		// documented degradation path and the reauth URL would 404.
 		if h.cfg.OIDC.Enabled && h.oidc != nil {
 			validMethod := session.Method == "oidc" ||
 				(session.Method == "api_key" && h.cfg.KeyLoginEnabled)
