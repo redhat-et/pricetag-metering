@@ -568,3 +568,45 @@ func TestOnboardingAssetsEmbedded(t *testing.T) {
 		}
 	}
 }
+
+// Region-blocked users keep their API keys: the account page hides usage via
+// a server-injected flag, and the admin policy column is now usage visibility.
+func TestUsageVisibilitySurface(t *testing.T) {
+	account, err := FS.ReadFile("account.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`data-usage-visible="{{USAGE_VISIBLE}}"`,
+		`html[data-usage-visible="false"] #view-usage`,
+		`html[data-usage-visible="false"] #view-keys`,
+		"state.usageVisible = d.usageVisible !== false;",
+		"if(!state.usageVisible) tab = 'keys';",
+	} {
+		if !bytes.Contains(account, []byte(want)) {
+			t.Errorf("account.html is missing usage-visibility guard %q", want)
+		}
+	}
+
+	admin, err := FS.ReadFile("admin.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(admin, []byte(">Usage visibility</th>")) {
+		t.Error("admin.html must label the country column Usage visibility")
+	}
+	if bytes.Contains(admin, []byte(">Dashboard</th>")) {
+		t.Error("admin.html still labels the column Dashboard")
+	}
+
+	blocked, err := FS.ReadFile("blocked.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(blocked, []byte(`href="/account?tab=keys"`)) {
+		t.Error("blocked.html must link to the API key surface")
+	}
+	if bytes.Contains(blocked, []byte("including key management")) {
+		t.Error("blocked.html still says key management is unavailable")
+	}
+}
