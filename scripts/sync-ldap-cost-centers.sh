@@ -214,7 +214,7 @@ if [[ -z "$LDIF_INPUT" ]]; then
   command -v ldapsearch >/dev/null || die "ldapsearch is required"
   [[ -r "$LDAP_PASSWORD_FILE" ]] || die "LDAP password file is missing or unreadable: $LDAP_PASSWORD_FILE"
   [[ -r "$LDAP_CA_CERT" ]] || die "LDAP CA file is missing or unreadable: $LDAP_CA_CERT"
-  mode="$(stat -f '%Lp' "$LDAP_PASSWORD_FILE" 2>/dev/null || stat -c '%a' "$LDAP_PASSWORD_FILE")"
+  mode="$(stat -c '%a' "$LDAP_PASSWORD_FILE" 2>/dev/null || stat -f '%Lp' "$LDAP_PASSWORD_FILE")"
   if [[ "$mode" != "600" && "$mode" != "400" ]]; then
     die "LDAP password file must be mode 600 (or 400), got $mode: $LDAP_PASSWORD_FILE"
   fi

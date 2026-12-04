@@ -17,7 +17,7 @@ cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-file_mode() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
+file_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
 desc='Cost Center With A Very Long Name That Wraps Across Lines'
 b64="$(printf '%s' "$desc" | base64 | tr -d '\n')"
