@@ -19,7 +19,7 @@
 #   LDAP mail                  -> tags.email
 #   LDAP givenName             -> tags.first_name
 #   LDAP sn                    -> tags.last_name
-#   LDAP co / c                -> tags.country
+#   LDAP c                     -> tags.country (ISO alpha-2)
 #   LDAP uid                   -> tags.kerberos_id
 #   LDAP rhatCostCenter        -> tags.cost_center
 #   LDAP rhatCostCenterDesc    -> tags.cost_center_description
@@ -332,7 +332,7 @@ FIELD_ATTRS = {
     "email": "mail",
     "first_name": "givenName",
     "last_name": "sn",
-    "country": "co",
+    "country": "c",
     "kerberos_id": "uid",
     "cost_center": "rhatCostCenter",
     "cost_center_description": "rhatCostCenterDesc",
@@ -469,8 +469,6 @@ for uid, record in records:
             continue
         attr = FIELD_ATTRS[field]
         value = clean(first(record, attr))
-        if not value and field == "country":
-            value = clean(first(record, "c"))
         if not value and field == "job_title":
             value = clean(first(record, "title"))
         if not value:
