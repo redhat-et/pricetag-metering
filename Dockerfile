@@ -16,6 +16,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /metering-se
 
 FROM registry.access.redhat.com/ubi9/ubi-minimal:9.5
 
+LABEL io.enmaas.pricetag.model-catalog-source="standalone-file"
+
 WORKDIR /
 COPY --from=builder /metering-service /metering-service
 USER 1001
