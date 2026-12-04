@@ -65,9 +65,14 @@ func (h *AccountHandler) ServeAccount(w http.ResponseWriter, r *http.Request) {
 	if h.dashboardGate != nil && !h.dashboardGate.Visible(r.Context(), r) {
 		usageVisible = "false"
 	}
+	keysAllowed := "true"
+	if !h.cfg.StandaloneManagement() && len(NormalizeGroups(sessionGroups(r, h.cfg))) == 0 {
+		keysAllowed = "false"
+	}
 	page := strings.NewReplacer(
 		"{{GATEWAY_URL}}", html.EscapeString(gateway),
 		"{{USAGE_VISIBLE}}", usageVisible,
+		"{{KEYS_ALLOWED}}", keysAllowed,
 	).Replace(string(data))
 	if h.cfg.StandaloneManagement() {
 		page = string(dashboard.WithSessionDialog([]byte(page)))

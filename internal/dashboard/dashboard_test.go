@@ -578,6 +578,7 @@ func TestUsageVisibilitySurface(t *testing.T) {
 	}
 	for _, want := range []string{
 		`data-usage-visible="{{USAGE_VISIBLE}}"`,
+		`data-keys-allowed="{{KEYS_ALLOWED}}"`,
 		`html[data-usage-visible="false"] #view-usage`,
 		`html[data-usage-visible="false"] #view-keys`,
 		"state.usageVisible = d.usageVisible !== false;",

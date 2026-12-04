@@ -191,6 +191,10 @@ func (h *KeysHandler) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 	if h.dashboardGate != nil {
 		usageVisible = h.dashboardGate.Visible(r.Context(), r)
 	}
+	keysAllowed := true
+	if !h.cfg.StandaloneManagement() {
+		keysAllowed = len(NormalizeGroups(groups)) > 0
+	}
 	resp := map[string]any{
 		"user":              user,
 		"groups":            groups,
@@ -198,6 +202,7 @@ func (h *KeysHandler) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 		"isAdmin":           IsPartnerAdmin(r.Context(), h.cfg, h.store, r),
 		"isSuperAdmin":      IsPartnerSuperAdmin(r.Context(), h.cfg, h.store, r),
 		"keyServiceEnabled": h.cfg.KeyService.Enabled(),
+		"keysAllowed":       keysAllowed,
 		"deploymentMode":    deploymentModeName(h.cfg.DeploymentMode),
 		"ssoEnabled":        h.cfg.OIDC.Enabled,
 		"impersonating":     impersonating,

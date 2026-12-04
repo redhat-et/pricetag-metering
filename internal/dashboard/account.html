@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-usage-visible="{{USAGE_VISIBLE}}">
+<html lang="en" data-usage-visible="{{USAGE_VISIBLE}}" data-keys-allowed="{{KEYS_ALLOWED}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -691,9 +691,11 @@
       // Workspace links mirror the role-gated tabs on every other page:
       // everyone has this personal page; managers get My team; admins get
       // the org-wide usage page; super admins also get the operator pages.
-      var groupCount = (d.groups || []).length;
-      var requiresGroups = d.deploymentMode !== 'standalone';
-      state.keysAllowed = !requiresGroups || groupCount > 0;
+      // Prefer the server verdict; fall back to the old client derivation
+      // during a rolling deployment where whoami predates keysAllowed.
+      state.keysAllowed = d.keysAllowed !== undefined
+        ? !!d.keysAllowed
+        : (d.deploymentMode === 'standalone' || (d.groups || []).length > 0);
       document.documentElement.setAttribute('data-keys-allowed', state.keysAllowed ? 'true' : 'false');
       state.usageVisible = d.usageVisible !== false;
       if(!state.usageVisible){

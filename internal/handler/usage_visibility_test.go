@@ -89,6 +89,9 @@ func TestWhoAmIExposesUsageVisibility(t *testing.T) {
 		if got := body["usageVisible"]; got != tc.visible {
 			t.Fatalf("%s: usageVisible = %v, want %v", tc.user, got, tc.visible)
 		}
+		if got := body["keysAllowed"]; got != false {
+			t.Fatalf("%s: keysAllowed = %v, want false without group claims", tc.user, got)
+		}
 		_, hasQuota := body["quota"]
 		if hasQuota != tc.visible {
 			t.Fatalf("%s: quota present = %v, want %v", tc.user, hasQuota, tc.visible)
@@ -116,5 +119,17 @@ func TestAccountPageHidesUsageForBlockedCountry(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), tc.value) {
 			t.Fatalf("%s: account page is missing %q", tc.user, tc.value)
 		}
+		if !strings.Contains(rec.Body.String(), `data-keys-allowed="false"`) {
+			t.Fatalf("%s: account page should start with keys denied without group claims", tc.user)
+		}
+	}
+
+	// A session with groups renders the key surface from the first byte.
+	rec := httptest.NewRecorder()
+	req := requestFor(blocked, cfg)
+	req.Header.Set(cfg.GroupsHeader, `["enmaas-users"]`)
+	h.ServeAccount(rec, req)
+	if !strings.Contains(rec.Body.String(), `data-keys-allowed="true"`) {
+		t.Fatal("account page should allow keys when the session carries groups")
 	}
 }
