@@ -227,7 +227,9 @@ func (h *KeysHandler) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 			if q, err := h.store.GetQuotaView(r.Context(), user, false); err == nil {
 				resp["quota"] = q
 			} else {
-				slog.Error("quota view lookup failed", "user", user, "error", err)
+				// Do not log the session username: it comes from the identity
+				// header and CodeQL flags it as sensitive request data.
+				slog.Error("quota view lookup failed", "error", err)
 			}
 		}
 	}

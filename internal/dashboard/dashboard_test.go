@@ -582,6 +582,10 @@ func TestUsageVisibilitySurface(t *testing.T) {
 		`html[data-usage-visible="false"] #view-keys`,
 		"state.usageVisible = d.usageVisible !== false;",
 		"if(!state.usageVisible) tab = 'keys';",
+		`html[data-usage-visible="false"][data-keys-allowed="false"] #view-keys`,
+		`html[data-usage-visible="false"] #pricing-open{display:none!important}`,
+		"document.documentElement.setAttribute('data-keys-allowed', state.keysAllowed ? 'true' : 'false');",
+		"document.documentElement.classList.remove('preload-keys');",
 	} {
 		if !bytes.Contains(account, []byte(want)) {
 			t.Errorf("account.html is missing usage-visibility guard %q", want)

@@ -12,6 +12,9 @@
       if (params.get('tab') === 'keys' || params.get('first') === '1') {
         document.documentElement.classList.add('preload-keys');
       }
+      if (document.documentElement.getAttribute('data-usage-visible') === 'false') {
+        document.title = 'API keys — EnMaaS';
+      }
     } catch (e) {}
   })();
 </script>
@@ -212,6 +215,9 @@
   html[data-usage-visible="false"] .scope-note{display:none!important}
   html[data-usage-visible="false"] #view-keys{display:block!important}
   html[data-usage-visible="false"] #tab-keys{color:var(--t);background:#22262c}
+  html[data-usage-visible="false"] #pricing-open{display:none!important}
+  html[data-usage-visible="false"][data-keys-allowed="false"] #view-keys,
+  html[data-usage-visible="false"][data-keys-allowed="false"] #tab-keys{display:none!important}
   @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
   @media(max-width:640px){.pg{padding:18px 14px 60px}.appbar{top:8px;padding:10px 14px;gap:10px}.identity{display:none}.kpis{grid-template-columns:1fr}}
 </style>
@@ -688,6 +694,7 @@
       var groupCount = (d.groups || []).length;
       var requiresGroups = d.deploymentMode !== 'standalone';
       state.keysAllowed = !requiresGroups || groupCount > 0;
+      document.documentElement.setAttribute('data-keys-allowed', state.keysAllowed ? 'true' : 'false');
       state.usageVisible = d.usageVisible !== false;
       if(!state.usageVisible){
         $('tab-usage').style.display='none';
@@ -1238,8 +1245,10 @@
   }
   loadWho().then(function(){
     setTab((params.get('tab')==='keys'||params.get('first')==='1')?'keys':'usage', false);
+    // Keep the preload class until the intended tab is selected, otherwise a
+    // ?tab=keys visitor sees the usage view flash while whoami resolves.
+    document.documentElement.classList.remove('preload-keys');
   });
-  document.documentElement.classList.remove('preload-keys');
 })();
 </script>
 </body>
