@@ -77,6 +77,31 @@ func TestRequireAuthGroupsHeaderIsValidJSON(t *testing.T) {
 	})(httptest.NewRecorder(), request)
 }
 
+func TestSessionCookieCompressesLargeGroupMembership(t *testing.T) {
+	t.Setenv("SESSION_SECRET", "test-session-secret")
+	h := NewAuthHandler(config.Config{UserHeader: "X-Forwarded-User", GroupsHeader: "X-Forwarded-Groups"})
+	groups := make([]string, 150)
+	for i := range groups {
+		groups[i] = "corporate-group-" + string(rune('a'+i%26)) + "-region-members"
+	}
+
+	w := httptest.NewRecorder()
+	h.setCookie(w, "large-groups@example.com", groups, "", "oidc")
+	cookie := w.Result().Cookies()[0]
+	if len(cookie.Name)+len(cookie.Value) >= 4096 {
+		t.Fatalf("compressed session cookie is too large: %d bytes", len(cookie.Name)+len(cookie.Value))
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(cookie)
+	if got := h.AuthenticatedUser(req); got != "large-groups@example.com" {
+		t.Fatalf("authenticated user = %q, want large-groups@example.com", got)
+	}
+	if got := h.readCookie(req); got == nil || len(got.Groups) != len(groups) {
+		t.Fatalf("large group membership did not round-trip: %#v", got)
+	}
+}
+
 func TestRequireAuthForcesSSOForLegacyOrKeySessions(t *testing.T) {
 	h := newTestOIDCHandler(t, false)
 	next := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }

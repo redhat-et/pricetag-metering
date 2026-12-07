@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -9,6 +10,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -26,6 +29,8 @@ import (
 const (
 	cookieName   = "metering_session"
 	cookieMaxAge = 7 * 24 * time.Hour
+	// Bound decompression of an authenticated session cookie.
+	sessionPayloadLimit = 64 << 10
 
 	// realUserHeader carries the true session identity while an admin is
 	// "viewing as" another user, so the UI can render a banner and the
@@ -152,6 +157,11 @@ func (h *AuthHandler) setCookie(w http.ResponseWriter, username string, groups [
 		Exp:      time.Now().Add(cookieMaxAge).Unix(),
 	}
 	data, _ := json.Marshal(payload)
+	// Corporate directory group membership can exceed the browser's roughly
+	// 4 KiB per-cookie limit. Sign the compressed bytes so large, valid SSO
+	// sessions are not silently discarded by the browser. readCookie accepts
+	// legacy uncompressed cookies until they expire.
+	data = compressSessionPayload(data)
 	sig := h.sign(data)
 	value := base64.RawURLEncoding.EncodeToString(data) + "." + sig
 
@@ -182,6 +192,10 @@ func (h *AuthHandler) readCookie(r *http.Request) *sessionPayload {
 	if !h.verify(data, parts[1]) {
 		return nil
 	}
+	data, err = decompressSessionPayload(data)
+	if err != nil {
+		return nil
+	}
 	var payload sessionPayload
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil
@@ -190,6 +204,41 @@ func (h *AuthHandler) readCookie(r *http.Request) *sessionPayload {
 		return nil
 	}
 	return &payload
+}
+
+func compressSessionPayload(data []byte) []byte {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(data); err != nil {
+		return data
+	}
+	if err := writer.Close(); err != nil {
+		return data
+	}
+	return compressed.Bytes()
+}
+
+func decompressSessionPayload(data []byte) ([]byte, error) {
+	// Cookies issued before compression contain JSON directly.
+	if len(data) < 2 || data[0] != 0x1f || data[1] != 0x8b {
+		return data, nil
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	decompressed, readErr := io.ReadAll(io.LimitReader(reader, sessionPayloadLimit+1))
+	closeErr := reader.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	if len(decompressed) > sessionPayloadLimit {
+		return nil, fmt.Errorf("session payload exceeds %d bytes", sessionPayloadLimit)
+	}
+	return decompressed, nil
 }
 
 func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
