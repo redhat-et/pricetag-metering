@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -82,7 +83,7 @@ func TestSessionCookieCompressesLargeGroupMembership(t *testing.T) {
 	h := NewAuthHandler(config.Config{UserHeader: "X-Forwarded-User", GroupsHeader: "X-Forwarded-Groups"})
 	groups := make([]string, 150)
 	for i := range groups {
-		groups[i] = "corporate-group-" + string(rune('a'+i%26)) + "-region-members"
+		groups[i] = fmt.Sprintf("corporate-group-%03d-region-members-%08x", i, i*7919)
 	}
 
 	w := httptest.NewRecorder()
@@ -99,6 +100,23 @@ func TestSessionCookieCompressesLargeGroupMembership(t *testing.T) {
 	}
 	if got := h.readCookie(req); got == nil || len(got.Groups) != len(groups) {
 		t.Fatalf("large group membership did not round-trip: %#v", got)
+	}
+}
+
+func TestSessionCookieRejectsPayloadThatRemainsTooLarge(t *testing.T) {
+	t.Setenv("SESSION_SECRET", "test-session-secret")
+	h := NewAuthHandler(config.Config{UserHeader: "X-Forwarded-User", GroupsHeader: "X-Forwarded-Groups"})
+	groups := make([]string, 500)
+	for i := range groups {
+		groups[i] = fmt.Sprintf("group-%08d-%064x", i, i*7919)
+	}
+
+	w := httptest.NewRecorder()
+	if h.setCookie(w, "too-large@example.com", groups, "", "oidc") {
+		t.Fatal("oversized session cookie was written")
+	}
+	if got := w.Result().Cookies(); len(got) != 0 {
+		t.Fatalf("oversized session emitted %d cookies", len(got))
 	}
 }
 
