@@ -163,14 +163,15 @@ func (h *AuthHandler) setCookie(w http.ResponseWriter, username string, groups [
 		slog.Error("session payload encoding failed", "username", username, "groups", len(groups), "error", err)
 		return false
 	}
-	compressed := false
-	// Keep small sessions in the legacy format. This limits the mixed-version
-	// rollout window to users whose uncompressed cookie needs compression.
-	compressedData := compressSessionPayload(data)
-	if cookieValueSize(compressedData) < cookieValueSize(data) {
-		data = compressedData
-		compressed = true
+	// Corporate directory group membership can exceed the browser's roughly
+	// 4 KiB per-cookie limit. Compress every new payload; readCookie accepts
+	// legacy uncompressed cookies until they expire.
+	data, err = compressSessionPayload(data)
+	if err != nil {
+		slog.Error("session payload compression failed", "username", username, "groups", len(groups), "error", err)
+		return false
 	}
+	compressed := true
 	sig := h.sign(data)
 	value := base64.RawURLEncoding.EncodeToString(data) + "." + sig
 	size := len(cookieName) + 1 + len(value)
@@ -194,11 +195,6 @@ func (h *AuthHandler) setCookie(w http.ResponseWriter, username string, groups [
 		SameSite: http.SameSiteLaxMode,
 	})
 	return true
-}
-
-func cookieValueSize(data []byte) int {
-	// Raw URL base64 has no padding, and the HMAC is a 32-byte raw-URL value.
-	return len(base64.RawURLEncoding.EncodeToString(data)) + 1 + 43
 }
 
 func (h *AuthHandler) readCookie(r *http.Request) *sessionPayload {
@@ -231,16 +227,16 @@ func (h *AuthHandler) readCookie(r *http.Request) *sessionPayload {
 	return &payload
 }
 
-func compressSessionPayload(data []byte) []byte {
+func compressSessionPayload(data []byte) ([]byte, error) {
 	var compressed bytes.Buffer
 	writer := gzip.NewWriter(&compressed)
 	if _, err := writer.Write(data); err != nil {
-		return data
+		return nil, err
 	}
 	if err := writer.Close(); err != nil {
-		return data
+		return nil, err
 	}
-	return compressed.Bytes()
+	return compressed.Bytes(), nil
 }
 
 func decompressSessionPayload(data []byte) ([]byte, error) {

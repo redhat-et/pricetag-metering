@@ -39,7 +39,10 @@ func TestReadCookieAcceptsLegacyUncompressedPayload(t *testing.T) {
 func TestReadCookieRejectsCorruptCompressedPayload(t *testing.T) {
 	t.Setenv("SESSION_SECRET", "test-session-secret")
 	h := NewAuthHandler(config.Config{})
-	compressed := compressSessionPayload([]byte(`{"username":"alice","exp":9999999999}`))
+	compressed, err := compressSessionPayload([]byte(`{"username":"alice","exp":9999999999}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	compressed = compressed[:len(compressed)-1]
 	cookie := &http.Cookie{
 		Name:  cookieName,
@@ -49,6 +52,26 @@ func TestReadCookieRejectsCorruptCompressedPayload(t *testing.T) {
 	req.AddCookie(cookie)
 	if got := h.readCookie(req); got != nil {
 		t.Fatal("corrupt compressed cookie was accepted")
+	}
+}
+
+func TestSessionCookieCompressesSmallPayload(t *testing.T) {
+	t.Setenv("SESSION_SECRET", "test-session-secret")
+	h := NewAuthHandler(config.Config{})
+	w := httptest.NewRecorder()
+	if !h.setCookie(w, "small@example.com", nil, "", "oidc") {
+		t.Fatal("small session cookie was not written")
+	}
+	parts := bytes.SplitN([]byte(w.Result().Cookies()[0].Value), []byte("."), 2)
+	if len(parts) != 2 {
+		t.Fatal("session cookie is not signed")
+	}
+	data, err := base64.RawURLEncoding.DecodeString(string(parts[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) < 2 || data[0] != 0x1f || data[1] != 0x8b {
+		t.Fatal("new small session cookie is not compressed")
 	}
 }
 
