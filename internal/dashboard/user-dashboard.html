@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="/assets/theme/theme.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Dashboard — MaaS</title>
@@ -230,12 +231,13 @@ tr:hover td{background:var(--c2)}
 .pm-body .pm-zero{color:var(--t2)}
 .pm-host{display:inline-block;background:rgba(61,204,110,.12);border:1px solid rgba(61,204,110,.4);color:var(--grn);border-radius:10px;font-size:9px;font-weight:700;padding:1px 7px;text-transform:uppercase;letter-spacing:.5px;margin-left:8px}
 .pm-free{display:inline-block;background:rgba(61,204,110,.14);border:1px solid rgba(61,204,110,.45);color:var(--grn);border-radius:10px;font-size:12px;font-weight:800;padding:3px 10px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
-.pm-discount{display:inline-block;background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.5);color:#58a6ff;border-radius:10px;font-size:12px;font-weight:800;padding:3px 10px;white-space:nowrap}
+.pm-discount{display:inline-block;background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.5);color:var(--theme-58a6ff,#58a6ff);border-radius:10px;font-size:12px;font-weight:800;padding:3px 10px;white-space:nowrap}
 .pm-none{color:var(--t2);font-size:10px;white-space:nowrap}
 .pm-list{color:var(--t2);font-size:10px;margin-top:1px}
 .pm-open{background:var(--c2);color:var(--t2);border:1px solid var(--bdr);padding:5px 12px;border-radius:5px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
 .pm-open:hover{color:var(--t);background:var(--bdr)}
 </style>
+<link rel="stylesheet" href="/assets/theme/theme.css">
 </head>
 <body>
 <div class="pg">
@@ -256,11 +258,11 @@ tr:hover td{background:var(--c2)}
 </div>
 
 <!-- Viewing-as banner (shown when an admin opened this page via "view as") -->
-<div id="impersonation-banner" style="display:none;align-items:center;gap:10px;background:rgba(210,153,34,.12);border:1px solid #d29922;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px">
-  <span id="impersonation-label" style="font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:10px;color:#d29922">Viewing as</span>
+<div id="impersonation-banner" style="display:none;align-items:center;gap:10px;background:rgba(210,153,34,.12);border:1px solid var(--theme-d29922,#d29922);border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px">
+  <span id="impersonation-label" style="font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:10px;color:var(--theme-d29922,#d29922)">Viewing as</span>
   <b id="impersonated-user"></b>
   <span id="real-user-wrap" style="color:var(--t2)">(you are <span id="real-user"></span>)</span>
-  <a href="/admin/impersonate" style="margin-left:auto;background:#d29922;color:#1a1a1a;border-radius:5px;padding:4px 12px;font-size:11px;font-weight:700;text-decoration:none">Back to admin view</a>
+  <a href="/admin/impersonate" style="margin-left:auto;background:var(--theme-d29922,#d29922);color:#1a1a1a;border-radius:5px;padding:4px 12px;font-size:11px;font-weight:700;text-decoration:none">Back to admin view</a>
 </div>
 
 <!-- Welcome page (shown when user has no group) -->

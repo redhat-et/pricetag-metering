@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script src="/assets/theme/theme.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EnMaaS · My team</title>
@@ -13,9 +14,9 @@
 <style>
 :root{
   color-scheme:dark;
-  --bg:#0c0f14; --panel:#141820; --panel2:#1a2030; --border:#232b3b;
-  --text:#e2e6ec; --muted:#8090a8; --accent:#4da0f8; --accent2:#3dcc6e;
-  --saved:#3dcc6e; --warn:#eba830;
+  --bg:#0c0f14; --panel:var(--theme-141820,#141820); --panel2:var(--theme-1a2030,#1a2030); --border:var(--theme-232b3b,#232b3b);
+  --text:var(--theme-e2e6ec,#e2e6ec); --muted:var(--theme-8090a8,#8090a8); --accent:var(--theme-4da0f8,#4da0f8); --accent2:var(--theme-3dcc6e,#3dcc6e);
+  --saved:var(--theme-3dcc6e,#3dcc6e); --warn:var(--theme-eba830,#eba830);
 }
 *{box-sizing:border-box}
 html{background:var(--bg)}
@@ -26,22 +27,22 @@ body{margin:0;background:transparent;color:var(--text);font:14px/1.5 -apple-syst
 a{color:inherit;text-decoration:none}
 .appbar{position:sticky;top:12px;z-index:40;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
   min-height:58px;padding:12px 22px;background:rgba(20,24,32,.96);backdrop-filter:blur(10px);
-  border:1px solid #2e3848;border-radius:10px;
+  border:1px solid var(--theme-2e3848,#2e3848);border-radius:10px;
   width:100%;max-width:1360px;margin:0 auto 16px}
-.appbar .logo{display:flex;align-items:center;gap:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:15px;font-weight:700;line-height:18px;letter-spacing:.2px;color:#e2e6ec;text-decoration:none;white-space:nowrap}
-.appbar .logo .en{color:#3dcc6e}
-.appbar .logo em{color:#4da0f8;font-style:normal}
+.appbar .logo{display:flex;align-items:center;gap:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:15px;font-weight:700;line-height:18px;letter-spacing:.2px;color:var(--theme-e2e6ec,#e2e6ec);text-decoration:none;white-space:nowrap}
+.appbar .logo .en{color:var(--theme-3dcc6e,#3dcc6e)}
+.appbar .logo em{color:var(--theme-4da0f8,#4da0f8);font-style:normal}
 .appbar nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.appbar nav a{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;border-radius:8px;color:#8090a8;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;text-decoration:none;white-space:nowrap}
-.appbar nav a:hover,.appbar nav a.on{color:#e2e6ec;background:#22262c}
+.appbar nav a{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;border-radius:8px;color:var(--theme-8090a8,#8090a8);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;text-decoration:none;white-space:nowrap}
+.appbar nav a:hover,.appbar nav a.on{color:var(--theme-e2e6ec,#e2e6ec);background:var(--theme-22262c,#22262c)}
 .appbar .ab-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ab-user{color:var(--accent2);font-size:13px;font-weight:600}
 .ab-user .role{color:var(--muted);font-weight:400}
-.demo-pii{transition:filter .18s ease}.demo-private .demo-pii,.demo-private .person-name,.demo-private .det-name,.demo-private .det-who{filter:blur(3px);user-select:none}.ab-user{cursor:default}.ab-user.demo-privacy-active .role{color:#e8a830;font-weight:800}
-.demo-badge{display:none;align-items:center;gap:5px;border:1px solid #e8a83066;background:#e8a8301f;color:#e8a830;border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}.demo-private .demo-badge{display:inline-flex}
+.demo-pii{transition:filter .18s ease}.demo-private .demo-pii,.demo-private .person-name,.demo-private .det-name,.demo-private .det-who{filter:blur(3px);user-select:none}.ab-user{cursor:default}.ab-user.demo-privacy-active .role{color:var(--theme-e8a830,#e8a830);font-weight:800}
+.demo-badge{display:none;align-items:center;gap:5px;border:1px solid #e8a83066;background:#e8a8301f;color:var(--theme-e8a830,#e8a830);border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}.demo-private .demo-badge{display:inline-flex}
 /* Demo mode is tokens-only: actual spend disappears, savings stay visible. */
 .demo-private .demo-cost{display:none!important}.demo-private #kpiSpendTile,.demo-private #approvals,.demo-private #apprBanner{display:none!important}
-.ab-out{color:var(--warn);border:1px solid #2e3848;border-radius:8px;padding:6px 14px;font:600 12px/18px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-decoration:none}
+.ab-out{color:var(--warn);border:1px solid var(--theme-2e3848,#2e3848);border-radius:8px;padding:6px 14px;font:600 12px/18px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-decoration:none}
 .ab-out:hover{border-color:var(--warn)}
 /* Keep demo-mode navigation and controls stable when the privacy badge is
    shown. Without these rules the added badge reflows the manager header. */
@@ -57,7 +58,7 @@ a{color:inherit;text-decoration:none}
   .demo-private .appbar .demo-badge{padding-left:6px;padding-right:6px;font-size:9px;letter-spacing:.3px}
 }
 @media(max-width:640px){.appbar{top:8px;padding:10px 14px;gap:10px}}
-.imp-banner{display:none;align-items:center;gap:12px;padding:8px 18px;background:#3a2c10;border-bottom:1px solid var(--warn);color:var(--warn);font-size:13px}
+.imp-banner{display:none;align-items:center;gap:12px;padding:8px 18px;background:var(--theme-3a2c10,#3a2c10);border-bottom:1px solid var(--warn);color:var(--warn);font-size:13px}
 .imp-banner a{margin-left:auto;border:1px solid var(--warn);border-radius:6px;padding:2px 10px}
 main{max-width:1080px;margin:0 auto;padding:22px 18px 48px}
 .head-row{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
@@ -85,8 +86,8 @@ h1{margin:0;font-size:21px}
 .team-combo-clear:hover{color:var(--text)}
 .team-combo-list{overflow:auto;margin-top:6px;padding:2px;min-height:0}
 .team-combo-opt{display:flex;align-items:flex-start;gap:7px;border-radius:6px;padding:7px 8px;font-size:13px;line-height:1.25;cursor:pointer;color:var(--text)}
-.team-combo-opt:hover,.team-combo-opt.active{background:#1b2638}
-.team-combo-opt[aria-selected="true"]{background:#1b2c44}
+.team-combo-opt:hover,.team-combo-opt.active{background:var(--theme-1b2638,#1b2638)}
+.team-combo-opt[aria-selected="true"]{background:var(--theme-1b2c44,#1b2c44)}
 .team-combo-check{flex:0 0 14px;width:14px;margin-top:1px;color:var(--accent2);font-weight:700;text-align:center}
 .team-combo-text{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
 .team-combo-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -104,7 +105,7 @@ h1{margin:0;font-size:21px}
 .kbar{height:8px;background:var(--panel2);border:1px solid var(--border);border-radius:5px;margin:9px 0 7px;overflow:hidden}
 .kbar i{display:block;height:100%;width:0;border-radius:4px;background:var(--accent2);transition:width .3s}
 .kbar.warn i{background:var(--warn)}
-.kbar.over i{background:#e8554e}
+.kbar.over i{background:var(--theme-e8554e,#e8554e)}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:15px 16px;margin-bottom:18px}
 .panel h2{margin:0 0 10px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
 /* Usage-style pie row (Hosted vs Vendor / By Model / By User) */
@@ -133,17 +134,17 @@ td.num{text-align:right}
 .pill.zero{color:var(--warn)}
 .hosted{color:var(--accent2);font-size:11px}
 .self-note{background:var(--panel);border:1px dashed var(--border);border-radius:10px;padding:14px 16px;color:var(--muted);margin:14px 0}
-.err{color:#f2777a}
+.err{color:var(--theme-f2777a,#f2777a)}
 /* Quota gauges + approval inbox */
-.over{color:#f2777a}
+.over{color:var(--theme-f2777a,#f2777a)}
 .gauge{display:inline-block;position:relative;height:6px;background:var(--panel2);border:1px solid var(--border);border-radius:4px;margin-top:4px;width:130px}
 .gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--accent2)}
 .gauge.warn i{background:var(--warn)}
-.gauge.over i{background:#e8554e}
-.chip-over{display:inline-block;font-size:10px;padding:0 6px;border-radius:99px;border:1px solid #e8554e;color:#f2777a;margin-left:6px}
+.gauge.over i{background:var(--theme-e8554e,#e8554e)}
+.chip-over{display:inline-block;font-size:10px;padding:0 6px;border-radius:99px;border:1px solid var(--theme-e8554e,#e8554e);color:var(--theme-f2777a,#f2777a);margin-left:6px}
 .appr{background:none;border:1px solid var(--border);color:var(--text);border-radius:7px;padding:3px 10px;cursor:pointer;font-size:12px}
 .appr.ok{border-color:var(--accent2);color:var(--accent2)}
-.appr.no{border-color:#e8554e;color:#f2777a}
+.appr.no{border-color:var(--theme-e8554e,#e8554e);color:var(--theme-f2777a,#f2777a)}
 .appr:hover{background:var(--panel2)}
 .appr-row{display:flex;align-items:flex-start;gap:12px;padding:9px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .appr-row:last-child{border-bottom:none}
@@ -154,7 +155,7 @@ td.num{text-align:right}
 .appr-ql{display:inline-block;min-width:150px;color:var(--text2);font-size:10px;text-transform:uppercase;letter-spacing:.5px;vertical-align:top;margin-right:8px}
 .appr-feas{display:inline-block;font-size:11px;font-weight:600;border-radius:5px;padding:1px 8px;vertical-align:middle}
 .appr-feas.yes{color:var(--accent2);border:1px solid var(--accent2)}
-.appr-feas.no{color:#f2777a;border:1px solid #e8554e}
+.appr-feas.no{color:var(--theme-f2777a,#f2777a);border:1px solid var(--theme-e8554e,#e8554e)}
 .saved-pos{color:var(--saved)}
 /* Person detail modal */
 .det-ov{display:none;position:fixed;inset:0;background:rgba(5,7,10,.72);z-index:70;align-items:flex-start;justify-content:center;padding:40px 14px}
@@ -182,11 +183,12 @@ td.num{text-align:right}
 .pm-body table{font-size:12.5px}
 .pm-zero{color:var(--muted)}
 .pm-host{color:var(--accent2);font-size:10.5px;margin-left:6px;border:1px solid var(--border);border-radius:99px;padding:0 6px}
-.pm-free{display:inline-block;color:#3dcc6e;background:rgba(61,204,110,.14);border:1px solid rgba(61,204,110,.5);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap}
-.pm-discount{display:inline-block;color:#58a6ff;background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.5);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.pm-free{display:inline-block;color:var(--theme-3dcc6e,#3dcc6e);background:rgba(61,204,110,.14);border:1px solid rgba(61,204,110,.5);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.pm-discount{display:inline-block;color:var(--theme-58a6ff,#58a6ff);background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.5);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap}
 .pm-none{color:var(--muted);font-size:10px;white-space:nowrap}
 .pm-list{color:var(--muted);font-size:11px}
 </style>
+<link rel="stylesheet" href="/assets/theme/theme.css">
 </head>
 <body>
 <!-- Decorative only: keep this block easy to remove if the effect is not useful. -->
@@ -277,10 +279,10 @@ td.num{text-align:right}
   <!-- Pending-decisions banner: same role as the user's "request pending"
        banner, mirrored for the approver side. Sits above the KPIs so it
        reads on arrival, and jumps to the inbox on click. -->
-  <div id="apprBanner" style="display:none;align-items:center;gap:10px;border:1px solid #58a6ff66;background:#58a6ff1f;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px;color:#cfe3ff">
+  <div id="apprBanner" style="display:none;align-items:center;gap:10px;border:1px solid #58a6ff66;background:#58a6ff1f;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px;color:var(--theme-cfe3ff,#cfe3ff)">
     <span id="apprBannerText" style="flex:1"></span>
     <button onclick="document.getElementById('approvals').scrollIntoView({behavior:'smooth'})"
-      style="background:none;border:1px solid #58a6ff;border-radius:6px;padding:3px 10px;color:#58a6ff;font-size:11px;cursor:pointer;font-family:inherit">Review requests ↓</button>
+      style="background:none;border:1px solid var(--theme-58a6ff,#58a6ff);border-radius:6px;padding:3px 10px;color:var(--theme-58a6ff,#58a6ff);font-size:11px;cursor:pointer;font-family:inherit">Review requests ↓</button>
   </div>
   <div class="panel" id="approvals" style="display:none">
     <h2>Approval requests <span id="apprCount" class="dim" style="text-transform:none;letter-spacing:0;font-weight:400"></span> <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">— over-limit budget asks from your team</span></h2>
@@ -1587,7 +1589,7 @@ async function openDetail(slug){
     // overwrite the newer dialog's content with this error.
     if(detailGeneration!==generation||range!==requestRange)return;
 //MODE:end
-    document.getElementById('detBody').innerHTML='<div class="pm-sub" style="padding:14px 0;color:#f2777a">Could not load detail ('+esc(e.message)+').</div>';
+    document.getElementById('detBody').innerHTML='<div class="pm-sub" style="padding:14px 0;color:var(--theme-f2777a,#f2777a)">Could not load detail ('+esc(e.message)+').</div>';
   }
 }
 
@@ -1613,7 +1615,7 @@ function loadPricing(){
            +'<td>'+pmRate(m.input_cost_per_mtok,m.list_input_cost_per_mtok,free,m.discount_percent)+'</td><td>'+pmRate(m.output_cost_per_mtok,m.list_output_cost_per_mtok,free,m.discount_percent)+'</td>'
            +'<td>'+pmRate(m.cache_read_cost_per_mtok,m.list_cache_read_cost_per_mtok,free,m.discount_percent)+'</td><td>'+pmRate(m.cache_write_cost_per_mtok,m.list_cache_write_cost_per_mtok,free,m.discount_percent)+'</td></tr>';
       }).join('')+'</tbody></table>';
-  }).catch(function(e){body.innerHTML='<div class="pm-sub" style="padding:14px 0;color:#f2777a">Could not load pricing ('+pmEsc(e.message)+').</div>';});
+  }).catch(function(e){body.innerHTML='<div class="pm-sub" style="padding:14px 0;color:var(--theme-f2777a,#f2777a)">Could not load pricing ('+pmEsc(e.message)+').</div>';});
 }
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){closePricing();closeDetail();}});
 

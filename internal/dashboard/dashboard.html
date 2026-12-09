@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="/assets/theme/theme.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EnMaaS</title>
@@ -287,16 +288,16 @@ tr.clickable{cursor:pointer}
 .qo-chips{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
 .qo-chip{background:var(--bg-hover);border:1px solid var(--border);border-radius:14px;padding:4px 12px;font-size:12px;color:var(--text2);cursor:pointer;font-family:inherit}
 .qo-chip:hover{color:var(--text);border-color:var(--text2)}
-.qo-chip.on{color:#58a6ff;border-color:#58a6ff;background:rgba(88,166,255,.1)}
+.qo-chip.on{color:var(--theme-58a6ff,#58a6ff);border-color:var(--theme-58a6ff,#58a6ff);background:rgba(88,166,255,.1)}
 .qo-new{font-size:11.5px;color:var(--text2);margin-top:8px;font-variant-numeric:tabular-nums}
 .qo-new b{color:var(--text)}
 .qo-amt{display:flex;border:1px solid var(--border);border-radius:8px;background:var(--bg);overflow:hidden}
-.qo-amt:focus-within{border-color:#58a6ff}
+.qo-amt:focus-within{border-color:var(--theme-58a6ff,#58a6ff)}
 .qo-amt .pfx{display:flex;align-items:center;padding:0 11px;color:var(--text2);font-size:15px;border-right:1px solid var(--border);background:var(--bg-hover)}
 .qo-amt input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);padding:10px 12px;font-size:15px;font-family:inherit;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
 .qo-amt input::-webkit-outer-spin-button,.qo-amt input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .qo-area{width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;font-family:inherit;resize:vertical;line-height:1.5}
-.qo-area:focus{border-color:#58a6ff;outline:none}
+.qo-area:focus{border-color:var(--theme-58a6ff,#58a6ff);outline:none}
 .qo-foot{display:flex;gap:12px;align-items:center;margin-top:18px}
 .qo-go{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
 .qo-go:hover{background:#388bfd}
@@ -309,7 +310,7 @@ tr.clickable{cursor:pointer}
 .pm-body .pm-zero{color:var(--text2)}
 .pm-host{display:inline-block;background:rgba(63,185,80,.12);border:1px solid rgba(63,185,80,.4);color:var(--green);border-radius:10px;font-size:9px;font-weight:700;padding:1px 7px;text-transform:uppercase;letter-spacing:.5px;margin-left:8px}
 .pm-free{display:inline-block;background:rgba(63,185,80,.14);border:1px solid rgba(63,185,80,.45);color:var(--green);border-radius:10px;font-size:12px;font-weight:800;padding:3px 10px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
-.pm-discount{display:inline-block;background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.5);color:#58a6ff;border-radius:10px;font-size:12px;font-weight:800;padding:3px 10px;white-space:nowrap}
+.pm-discount{display:inline-block;background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.5);color:var(--theme-58a6ff,#58a6ff);border-radius:10px;font-size:12px;font-weight:800;padding:3px 10px;white-space:nowrap}
 .pm-none{color:var(--text2);font-size:10px;white-space:nowrap}
 .pm-list{color:var(--text2);font-size:10px;margin-top:1px}
 .pm-open{background:var(--bg-card);color:var(--text2);border:1px solid var(--border);padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s}
@@ -321,26 +322,26 @@ tr.clickable{cursor:pointer}
    (--blue/--bg-card on the usage page, --blu/--c1 elsewhere). */
 .appbar{position:sticky;top:12px;z-index:40;display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0;
   min-height:58px;padding:12px 22px;background:rgba(20,24,32,.96);backdrop-filter:blur(10px);
-  border:1px solid #2e3848;border-radius:10px;
+  border:1px solid var(--theme-2e3848,#2e3848);border-radius:10px;
   width:100%;max-width:1360px;margin:0 auto 16px}
-.appbar .logo{display:flex;align-items:center;gap:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:15px;font-weight:700;line-height:18px;letter-spacing:.2px;color:#e2e6ec;text-decoration:none;white-space:nowrap}
-.appbar .logo .en{color:#3dcc6e}
-.appbar .logo em{color:#4da0f8;font-style:normal}
+.appbar .logo{display:flex;align-items:center;gap:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:15px;font-weight:700;line-height:18px;letter-spacing:.2px;color:var(--theme-e2e6ec,#e2e6ec);text-decoration:none;white-space:nowrap}
+.appbar .logo .en{color:var(--theme-3dcc6e,#3dcc6e)}
+.appbar .logo em{color:var(--theme-4da0f8,#4da0f8);font-style:normal}
 .appbar nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.appbar nav a{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;border-radius:8px;color:#8090a8;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;text-decoration:none;white-space:nowrap}
-.appbar nav a:hover,.appbar nav a.on{color:#e2e6ec;background:#22262c}
+.appbar nav a{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;border-radius:8px;color:var(--theme-8090a8,#8090a8);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;text-decoration:none;white-space:nowrap}
+.appbar nav a:hover,.appbar nav a.on{color:var(--theme-e2e6ec,#e2e6ec);background:var(--theme-22262c,#22262c)}
 .ab-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;max-width:100%}
-.ab-btn{background:transparent;color:#8090a8;border:1px solid #2e3848;padding:6px 14px;border-radius:8px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;cursor:pointer;text-decoration:none}
-.ab-btn:hover{color:#e2e6ec;border-color:#8090a8}
-.ab-clock{font-size:11px;color:var(--text2,var(--t2,#8090a8));white-space:nowrap}
-.ab-user{font-size:12px;font-weight:700;color:#3dcc6e}
-.ab-user .role{color:var(--text2,var(--t2,#8090a8));font-weight:600;font-size:11px}
-.demo-pii{transition:filter .18s ease}.demo-private .demo-pii,.demo-private .user-name,.demo-private .user-mail,.demo-private .person-name,.demo-private .det-name,.demo-private .det-who{filter:blur(3px);user-select:none}.ab-user{cursor:default}.ab-user.demo-privacy-active .role{color:#e8a830;font-weight:800}
-.demo-badge{display:none;align-items:center;gap:5px;border:1px solid #e8a83066;background:#e8a8301f;color:#e8a830;border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}.demo-private .demo-badge{display:inline-flex}
+.ab-btn{background:transparent;color:var(--theme-8090a8,#8090a8);border:1px solid var(--theme-2e3848,#2e3848);padding:6px 14px;border-radius:8px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;cursor:pointer;text-decoration:none}
+.ab-btn:hover{color:var(--theme-e2e6ec,#e2e6ec);border-color:var(--theme-8090a8,#8090a8)}
+.ab-clock{font-size:11px;color:var(--text2,var(--t2,var(--theme-8090a8,#8090a8)));white-space:nowrap}
+.ab-user{font-size:12px;font-weight:700;color:var(--theme-3dcc6e,#3dcc6e)}
+.ab-user .role{color:var(--text2,var(--t2,var(--theme-8090a8,#8090a8)));font-weight:600;font-size:11px}
+.demo-pii{transition:filter .18s ease}.demo-private .demo-pii,.demo-private .user-name,.demo-private .user-mail,.demo-private .person-name,.demo-private .det-name,.demo-private .det-who{filter:blur(3px);user-select:none}.ab-user{cursor:default}.ab-user.demo-privacy-active .role{color:var(--theme-e8a830,#e8a830);font-weight:800}
+.demo-badge{display:none;align-items:center;gap:5px;border:1px solid #e8a83066;background:#e8a8301f;color:var(--theme-e8a830,#e8a830);border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}.demo-private .demo-badge{display:inline-flex}
 /* Demo mode is tokens-only: actual spend disappears, savings stay visible. */
 .demo-private .demo-cost{display:none!important}.demo-private #quota-banner{display:none!important}
-.ab-out{color:#e8554e;border:1px solid #2e3848;padding:6px 14px;border-radius:8px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;text-decoration:none}
-.ab-out:hover{border-color:#e8554e}
+.ab-out{color:var(--theme-e8554e,#e8554e);border:1px solid var(--theme-2e3848,#2e3848);padding:6px 14px;border-radius:8px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;line-height:18px;text-decoration:none}
+.ab-out:hover{border-color:var(--theme-e8554e,#e8554e)}
 /* Keep the navigation anchored beside the logo when the super-admin turns
    on demo privacy. The badge adds enough width to make the flex container
    wrap; without these desktop-only compact rules the nav jumps to the far
@@ -359,6 +360,7 @@ tr.clickable{cursor:pointer}
 @media(max-width:640px){.appbar{top:8px;padding:10px 14px;gap:10px}}
 @media(max-width:1200px){.appbar{align-items:flex-start}.appbar nav{flex:1 1 auto;min-width:0}.ab-right{flex:1 1 100%;margin-left:0;justify-content:flex-start}}
 </style>
+<link rel="stylesheet" href="/assets/theme/theme.css">
 </head>
 <body>
 
@@ -387,8 +389,8 @@ tr.clickable{cursor:pointer}
   </div>
 </header>
 
-<div id="impersonation-banner" style="display:none;align-items:center;gap:10px;background:rgba(210,153,34,.12);border:1px solid #d29922;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px">
-  <span style="font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:10px;color:#d29922">Viewing as</span>
+<div id="impersonation-banner" style="display:none;align-items:center;gap:10px;background:rgba(210,153,34,.12);border:1px solid var(--theme-d29922,#d29922);border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px">
+  <span style="font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:10px;color:var(--theme-d29922,#d29922)">Viewing as</span>
 <!--MODE:cluster-->
   <b id="impersonated-user"></b>
   <span style="color:var(--text2)">(you are <span id="real-user"></span>)</span>
@@ -397,7 +399,7 @@ tr.clickable{cursor:pointer}
   <b id="impersonated-user" class="demo-pii"></b>
   <span style="color:var(--text2)">(you are <span id="real-user" class="demo-pii"></span>)</span>
 <!--MODE:end-->
-  <a href="/admin/impersonate" style="margin-left:auto;background:#d29922;color:#1a1a1a;border-radius:5px;padding:4px 12px;font-size:11px;font-weight:700;text-decoration:none">Back to admin view</a>
+  <a href="/admin/impersonate" style="margin-left:auto;background:var(--theme-d29922,#d29922);color:#1a1a1a;border-radius:5px;padding:4px 12px;font-size:11px;font-weight:700;text-decoration:none">Back to admin view</a>
 </div>
 
 <!-- Monthly budget state: over-limit warning, pending/approved/rejected
@@ -409,9 +411,9 @@ tr.clickable{cursor:pointer}
 <!-- Approver-side counterpart to the user's pending banner: shown to a
      manager (or super-admin backstop) who has budget requests awaiting
      their decision. Links to the team view where the inbox lives. -->
-<div id="approve-banner" style="display:none;align-items:center;gap:10px;border:1px solid #58a6ff66;background:#58a6ff1f;color:#cfe3ff;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px">
+<div id="approve-banner" style="display:none;align-items:center;gap:10px;border:1px solid #58a6ff66;background:#58a6ff1f;color:var(--theme-cfe3ff,#cfe3ff);border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:12px">
   <span id="approve-banner-text" style="flex:1"></span>
-  <a href="/manager" style="border:1px solid #58a6ff;border-radius:6px;padding:3px 10px;color:#58a6ff;text-decoration:none;white-space:nowrap">Review requests &rarr;</a>
+  <a href="/manager" style="border:1px solid var(--theme-58a6ff,#58a6ff);border-radius:6px;padding:3px 10px;color:var(--theme-58a6ff,#58a6ff);text-decoration:none;white-space:nowrap">Review requests &rarr;</a>
 </div>
 
 <!-- Over-limit budget request popup (reuses the pricing modal's chrome) -->
@@ -2232,7 +2234,7 @@ function openQuotaModal(){
     +'<div class="qo-barrow"><b>'+qfmt(q.spent_usd)+'</b> of '+qfmt(q.limit_usd)+' used<span class="qo-pct" style="color:'+col+'">'+pct+'%</span></div>'
     +'<div class="qo-track"><div class="qo-fill" style="width:'+Math.min(pct,100)+'%;background:'+col+'"></div></div></div>';
   head+=q.spent_usd>=q.limit_usd
-    ?'<div class="qo-note" style="color:#f85149">Blocked right now &mdash; an approved amount lifts you for the rest of the month.</div>'
+    ?'<div class="qo-note" style="color:var(--theme-f85149,#f85149)">Blocked right now &mdash; an approved amount lifts you for the rest of the month.</div>'
     :'<div class="qo-note" style="color:var(--text2)">Under budget &mdash; this raises your limit through '+qday(q.month_ends)+'.</div>';
   var r=q.request;
   if(r&&r.status==='rejected'&&r.is_current_month&&r.comment)head+='<div class="qo-rej">Your last request was declined: &ldquo;'+pmEsc(r.comment)+'&rdquo;</div>';
@@ -2250,24 +2252,24 @@ function openQuotaModal(){
     +'<div class="qo-chips">'+chips+'</div>'
     +'<div class="qo-amt"><span class="pfx">$</span><input id="qo-amount" type="number" min="1" max="100000" step="1" value="'+dflt+'" oninput="quotaAmtChanged()"></div>'
     +'<div class="qo-new">New limit if approved: <b id="qo-new">'+qfmt(q.limit_usd+dflt)+'</b> until '+qday(q.month_ends)+'</div>'
-    +'<label class="qo-label" for="qo-reason">Tasks needing the increase <span style="color:#f85149">*</span> <span style="text-transform:none;letter-spacing:0">(per project)</span></label>'
+    +'<label class="qo-label" for="qo-reason">Tasks needing the increase <span style="color:var(--theme-f85149,#f85149)">*</span> <span style="text-transform:none;letter-spacing:0">(per project)</span></label>'
     +'<textarea id="qo-reason" class="qo-area" rows="2" maxlength="2000" placeholder="What you are working on that requires the spend"></textarea>'
-    +'<label class="qo-label" for="qo-steps">Steps taken to reduce token usage <span style="color:#f85149">*</span></label>'
+    +'<label class="qo-label" for="qo-steps">Steps taken to reduce token usage <span style="color:var(--theme-f85149,#f85149)">*</span></label>'
     +'<textarea id="qo-steps" class="qo-area" rows="2" maxlength="2000" placeholder="e.g. smaller context, cheaper models where possible, caching"></textarea>'
-    +'<label class="qo-label" for="qo-basis">What is the estimate based on? <span style="color:#f85149">*</span></label>'
+    +'<label class="qo-label" for="qo-basis">What is the estimate based on? <span style="color:var(--theme-f85149,#f85149)">*</span></label>'
     +'<textarea id="qo-basis" class="qo-area" rows="2" maxlength="2000" placeholder="e.g. current daily run-rate x remaining days"></textarea>'
-    +'<label class="qo-label" for="qo-time">Timeline for the increase <span style="color:#f85149">*</span></label>'
+    +'<label class="qo-label" for="qo-time">Timeline for the increase <span style="color:var(--theme-f85149,#f85149)">*</span></label>'
     +'<textarea id="qo-time" class="qo-area" rows="2" maxlength="2000" placeholder="This month only, or also expected next month, etc."></textarea>'
-    +'<label class="qo-label">Can this work fit within your standard budget? <span style="color:#f85149">*</span></label>'
+    +'<label class="qo-label">Can this work fit within your standard budget? <span style="color:var(--theme-f85149,#f85149)">*</span></label>'
     +'<div class="qo-chips" id="qo-feas" style="margin-bottom:0">'
     +'<button type="button" class="qo-chip" data-v="no" onclick="qoFeasSet(\'no\')">No</button>'
     +'<button type="button" class="qo-chip" data-v="yes" onclick="qoFeasSet(\'yes\')">Yes</button>'
     +'</div>'
     +'<div id="qo-whynowrap" style="display:none">'
-    +'<label class="qo-label" for="qo-whynot">Why is the current budget not enough? <span style="color:#f85149">*</span></label>'
+    +'<label class="qo-label" for="qo-whynot">Why is the current budget not enough? <span style="color:var(--theme-f85149,#f85149)">*</span></label>'
     +'<textarea id="qo-whynot" class="qo-area" rows="2" maxlength="2000"></textarea>'
     +'</div>'
-    +'<div id="qo-err" style="display:none;color:#f85149;font-size:12px;margin-top:10px"></div>'
+    +'<div id="qo-err" style="display:none;color:var(--theme-f85149,#f85149);font-size:12px;margin-top:10px"></div>'
     +'<div class="qo-foot">'
     +'<button class="qo-go" id="qo-submit" onclick="submitQuotaRequest()">Submit request</button>'
     +'<span class="qo-hint">Routes to '+(q.manager_name?pmEsc(q.manager_name):'an admin')+' &mdash; one tap to approve.</span>'
