@@ -5,13 +5,15 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../../internal/dashboard/theme.js'), 'utf8');
-function setup(saved, systemLight = false, storageBlocked = false) {
+function setup(saved, systemLight = false, storageBlocked = false, legacyMedia = false) {
   const events = {}, elements = {}, storage = new Map();
   if (saved) storage.set('enmaas-theme', saved);
   function element() { return {style:{},children:[],appendChild(child){this.children.push(child);if(child.id)elements[child.id]=child;},prepend(child){this.children.unshift(child);},addEventListener(name,fn){this[name]=fn;}}; }
   const header = element(), body = element();
   const document = {documentElement:{dataset:{},style:{}},body,createElement:element,getElementById:id=>elements[id],querySelector:s=>s==='.ab-right'?header:null,addEventListener:(name,fn)=>events[name]=fn};
-  const media = {matches:systemLight,addEventListener:(name,fn)=>events.media=fn};
+  const media = {matches:systemLight};
+  if (legacyMedia) media.addListener=fn=>events.media=fn;
+  else media.addEventListener=(name,fn)=>events.media=fn;
   const localStorage = {getItem:k=>{if(storageBlocked)throw Error('blocked');return storage.get(k);},setItem:(k,v)=>{if(storageBlocked)throw Error('blocked');storage.set(k,v);}};
   const chart = {options:{plugins:{legend:{labels:{}}},scales:{x:{ticks:{},title:{},grid:{}}}},update(){if(Chart.plugin)Chart.plugin.beforeUpdate(this);}};
   const Chart = {instances:{chart},register:plugin=>Chart.plugin=plugin};
@@ -45,4 +47,8 @@ test('recolors existing chart labels and grids when appearance changes',()=>{
  const app=setup('dark');app.choose('light');
  assert.equal(app.chart.options.plugins.legend.labels.color,'#506176');assert.equal(app.chart.options.scales.x.grid.color,'#d8e0e9');
  app.choose('dark');assert.equal(app.chart.options.scales.x.ticks.color,'#8b949e');
+});
+
+test('follows system appearance with legacy Safari media listeners',()=>{
+ const app=setup(null,false,false,true);app.media.matches=true;app.events.media();assert.equal(app.theme(),'light');
 });

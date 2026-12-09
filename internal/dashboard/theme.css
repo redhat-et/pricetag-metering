@@ -90,7 +90,7 @@ html[data-theme="light"] .geo-tooltip,
 html[data-theme="light"] .user-map-row .geo-top {background:#fffffff2;border-color:var(--border)}
 html[data-theme="light"] .geo-tooltip b {color:var(--text)}
 html[data-theme="light"] .ck svg {stroke:#fff}
-html[data-theme="light"] #flow,
+html[data-theme="light"] canvas#flow,
 html[data-theme="light"] .floaters {display:none}
 
 /* Keep native controls, table headers and geographic labels on light surfaces. */
@@ -115,3 +115,14 @@ html[data-theme="light"] .model-chip .mname {color:var(--t)}
 html[data-theme="light"] .client-chip,
 html[data-theme="light"] #recent-rows td:nth-child(4),
 html[data-theme="light"] #recent-tbody td:nth-child(4) {color:var(--t)!important}
+
+/* Routing is content; only onboarding's decorative canvas is hidden above. */
+html[data-theme="light"] .gw {background:linear-gradient(165deg,var(--c1),var(--c2))}
+html[data-theme="light"] {
+  --theme-04121f:#fff;
+  --theme-04140a:#fff;
+  --theme-192128:#edf1f7;
+  --theme-151a1f:#edf1f7;
+  --theme-ff6b6b:#bd2525;
+  --theme-c0aaff:#7040a5;
+}

@@ -12,7 +12,9 @@
     if (window.Chart) Object.values(Chart.instances).forEach(chart => chart.update('none'));
   }
   apply();
-  media.addEventListener('change', apply);
+  // Older Safari exposes only the legacy MediaQueryList listener API.
+  if (media.addEventListener) media.addEventListener('change', apply);
+  else media.addListener(apply);
   window.addEventListener('storage', function (event) {
     if (event.key !== key) return;
     preference = ['light', 'dark'].includes(event.newValue) ? event.newValue : 'system';

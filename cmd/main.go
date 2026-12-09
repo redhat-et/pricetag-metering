@@ -331,7 +331,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /assets/theme/", http.StripPrefix("/assets/theme/", http.FileServer(http.FS(dashboard.ThemeFS))))
+	mux.Handle("GET /assets/theme/", http.HandlerFunc(dashboard.ServeThemeAsset))
 	if meteringMode.ServesAPIRoutes() {
 		eventsHandler := handler.NewEventsHandler(store)
 		entitlementsHandler := handler.NewEntitlementsHandler(store, cfg)

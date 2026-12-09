@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="/assets/theme/theme.js"></script>
 <meta charset="utf-8">
+<script src="/assets/theme/theme.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Welcome to EnMaaS</title>
 <meta name="description" content="Finish setting up your EnMaaS access — one key for frontier and hosted models.">
@@ -100,12 +100,12 @@
   .check-detail{font-size:12.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .check-action{font-size:12px;color:var(--maas);text-decoration:none;margin-left:auto;white-space:nowrap;padding-top:3px}
   .check-action:hover{text-decoration:underline}
-  .badge{display:inline-block;border-radius:99px;padding:1px 8px;font:600 9.5px "IBM Plex Mono",monospace;letter-spacing:.06em;text-transform:uppercase;background:#192128;color:var(--dim);border:1px solid var(--line2)}
+  .badge{display:inline-block;border-radius:99px;padding:1px 8px;font:600 9.5px "IBM Plex Mono",monospace;letter-spacing:.06em;text-transform:uppercase;background:var(--theme-192128,#192128);color:var(--dim);border:1px solid var(--line2)}
   .badge:empty{display:none}
   .badge.checking{background:var(--maas-soft);color:var(--maas);border-color:var(--maas-line)}
   .badge.pending{background:var(--amber-soft);color:var(--amber);border-color:rgba(210,153,34,.35)}
   .badge.fail{background:var(--red-soft);color:var(--red);border-color:rgba(248,81,73,.35)}
-  .badge.locked{background:#151a1f;color:var(--dim);border-color:var(--line)}
+  .badge.locked{background:var(--theme-151a1f,#151a1f);color:var(--dim);border-color:var(--line)}
   .check-skel{display:flex;gap:14px;height:64px;padding:16px 0;align-items:center;box-sizing:border-box;overflow:hidden}
   .skel-dot{width:30px;height:30px;border-radius:50%;background:var(--theme-171e24,#171e24);animation:pulse 1.4s infinite}
   .skel-lines{flex:1}
@@ -129,12 +129,12 @@
   .consent input:focus-visible + .box{outline:3px solid rgba(63,185,80,.22);outline-offset:2px}
   .consent-text{font-size:13px;line-height:1.55}
   .consent-text a{font-weight:600}
-  .version{display:inline-block;margin-left:5px;font:600 10px "IBM Plex Mono",monospace;color:var(--muted);background:#192128;border:1px solid var(--line2);border-radius:99px;padding:1px 7px;vertical-align:1px}
+  .version{display:inline-block;margin-left:5px;font:600 10px "IBM Plex Mono",monospace;color:var(--muted);background:var(--theme-192128,#192128);border:1px solid var(--line2);border-radius:99px;padding:1px 7px;vertical-align:1px}
   .cta-row{display:flex;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:8px;padding:11px 18px;background:var(--maas);color:#04121f;font:600 14px "IBM Plex Sans",sans-serif;text-decoration:none;cursor:pointer;transition:filter .16s,transform .16s,box-shadow .16s}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:8px;padding:11px 18px;background:var(--maas);color:var(--theme-04121f,#04121f);font:600 14px "IBM Plex Sans",sans-serif;text-decoration:none;cursor:pointer;transition:filter .16s,transform .16s,box-shadow .16s}
   .btn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 8px 20px rgba(88,166,255,.18)}
   .btn:disabled{opacity:.34;cursor:not-allowed;box-shadow:none;transform:none}
-  .btn.green{background:var(--en);color:#04140a}
+  .btn.green{background:var(--en);color:var(--theme-04140a,#04140a)}
   .btn.green:hover:not(:disabled){box-shadow:0 8px 20px rgba(63,185,80,.2)}
   .btn.ghost{background:var(--theme-11171c,#11171c);border:1px solid var(--line2);color:var(--maas)}
   .btn.ghost:hover{box-shadow:0 6px 16px rgba(0,0,0,.22)}
