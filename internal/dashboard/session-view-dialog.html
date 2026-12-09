@@ -1,12 +1,12 @@
 <style>
 #session-view-dialog,#session-view-dialog *{box-sizing:border-box}
-#session-view-dialog{margin:auto;padding:24px;width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid #2e3848;border-radius:12px;background:#141820;color:#e2e6ec;font:13px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 20px 60px #0008}
+#session-view-dialog{margin:auto;padding:24px;width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--theme-2e3848,#2e3848);border-radius:12px;background:var(--theme-141820,#141820);color:var(--theme-e2e6ec,#e2e6ec);font:13px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 20px 60px #0008}
 #session-view-dialog::backdrop{background:#0009}
-#session-view-dialog h2{font-size:18px;margin:0 0 16px}#session-view-dialog p{margin:12px 0;color:#8090a8;overflow-wrap:anywhere}
+#session-view-dialog h2{font-size:18px;margin:0 0 16px}#session-view-dialog p{margin:12px 0;color:var(--theme-8090a8,#8090a8);overflow-wrap:anywhere}
 #session-view-dialog .session-view-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;flex-wrap:wrap}
-#session-view-dialog button{font-family:inherit;font-size:13px;font-weight:600;padding:9px 18px;border:1px solid #2e3848;border-radius:6px;background:#1a2030;color:#e2e6ec;cursor:pointer}
-#session-view-dialog button[type=submit]{background:#4da0f8;color:#0b0e11;border-color:#4da0f8}
-#session-view-dialog button:focus-visible{outline:2px solid #4da0f8;outline-offset:3px}#session-view-dialog button:disabled{opacity:.5;cursor:wait}
+#session-view-dialog button{font-family:inherit;font-size:13px;font-weight:600;padding:9px 18px;border:1px solid var(--theme-2e3848,#2e3848);border-radius:6px;background:var(--theme-1a2030,#1a2030);color:var(--theme-e2e6ec,#e2e6ec);cursor:pointer}
+#session-view-dialog button[type=submit]{background:var(--theme-4da0f8,#4da0f8);color:var(--theme-0b0e11,#0b0e11);border-color:var(--theme-4da0f8,#4da0f8)}
+#session-view-dialog button:focus-visible{outline:2px solid var(--theme-4da0f8,#4da0f8);outline-offset:3px}#session-view-dialog button:disabled{opacity:.5;cursor:wait}
 </style>
 <dialog id="session-view-dialog" aria-labelledby="session-view-title" aria-describedby="session-view-description session-view-scope">
 <h2 id="session-view-title">Change dashboard view</h2>

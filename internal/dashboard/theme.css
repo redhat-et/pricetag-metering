@@ -1,0 +1,128 @@
+/* Shared appearance settings for every EnMaaS page. */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg:#f6f8fa;--bg-card:#fff;--bg-hover:#e9eef5;--border:#c4ceda;
+  --c1:#fff;--c2:#edf1f7;--c3:#e2e8f0;--bdr:#c4ceda;
+  --text:#182333;--text2:#506176;--t:#182333;--t2:#506176;
+  --blue:#0864b5;--blu:#0864b5;--green:#167333;--grn:#167333;
+  --orange:#865900;--org:#865900;--red:#bd2525;--purple:#7040a5;--pur:#7040a5;
+  --cyan:#08756a;--cyn:#08756a;
+}
+html[data-theme="light"] body {background:var(--bg);color:var(--t)}
+html[data-theme="light"] #dashboard-flow {display:none}
+html[data-theme="light"] .appbar {background:#ffffffed;border-color:var(--bdr)}
+html[data-theme="light"] .btn-primary,
+html[data-theme="light"] .toast {color:#fff}
+.theme-picker {display:inline-flex;align-items:center;gap:6px;font:12px/1.4 system-ui,sans-serif;text-transform:none;letter-spacing:normal;margin:0;color:var(--t,var(--text,#182333))}
+.theme-picker select {width:auto;margin:0;padding:6px 8px;border:1px solid var(--bdr,var(--border,#c4ceda));border-radius:6px;background:var(--c1,var(--bg-card,#fff));color:inherit;font:inherit}
+.theme-picker select:focus-visible {outline:2px solid var(--blu,var(--blue,#0864b5));outline-offset:3px}
+.theme-picker-standalone {position:absolute;top:0;right:0;display:flex;justify-content:flex-end;padding:12px 20px;z-index:50}
+
+/* Literal-color fallbacks preserve the original dark palette. */
+html[data-theme="light"] {
+  --theme-e2e6ec: #182333;
+  --theme-e0e3e8: #182333;
+  --theme-c3cbd8: #182333;
+  --theme-c9d1d9: #182333;
+  --theme-dce5f2: #182333;
+  --theme-d8e2ef: #182333;
+  --theme-e6edf3: #182333;
+  --theme-8090a8: #506176;
+  --theme-8b949e: #506176;
+  --theme-5b6b82: #506176;
+  --theme-9aa8bc: #506176;
+  --theme-a8b8cc: #506176;
+  --theme-4da0f8: #0864b5;
+  --theme-58a6ff: #0864b5;
+  --theme-79c0ff: #0864b5;
+  --theme-3dcc6e: #167333;
+  --theme-3fb950: #167333;
+  --theme-7ee787: #167333;
+  --theme-eba830: #865900;
+  --theme-e8a830: #865900;
+  --theme-d29922: #865900;
+  --theme-e8554e: #bd2525;
+  --theme-f85149: #bd2525;
+  --theme-ff7b72: #bd2525;
+  --theme-a88cf8: #7040a5;
+  --theme-bc8cff: #7040a5;
+  --theme-38d4c2: #08756a;
+  --theme-39d2c0: #08756a;
+  --theme-141820: #ffffff;
+  --theme-181b1f: #ffffff;
+  --theme-161b22: #ffffff;
+  --theme-0b0e11: #f6f8fa;
+  --theme-0d1117: #f6f8fa;
+  --theme-1a2030: #edf1f7;
+  --theme-22262c: #edf1f7;
+  --theme-232b3b: #edf1f7;
+  --theme-282d34: #edf1f7;
+  --theme-1c2128: #edf1f7;
+  --theme-232d40: #e2e8f0;
+  --theme-2e3848: #c4ceda;
+  --theme-2c3138: #c4ceda;
+  --theme-30363d: #c4ceda;
+}
+
+body:has(> .theme-picker-standalone) { position: relative; }
+@media (max-width: 640px) { .ab-right { flex-wrap: wrap; } .theme-picker { font-size: 11px; } }
+
+html[data-theme="light"] {
+  --panel:#fff;--panel2:#edf1f7;--ink:#182333;--muted:#506176;--dim:#506176;
+  --line:#c4ceda;--line2:#c4ceda;--accent:#0864b5;--accent2:#167333;
+  --en:#167333;--maas:#0864b5;--amber:#865900;--saved:#167333;--warn:#865900;
+  --shadow:0 12px 30px rgba(24,35,51,.08);
+  --theme-f2777a:#bd2525;
+  --theme-cfe3ff:#182333;
+  --theme-9da7b3:#506176;
+  --theme-1b2638:#e9eef5;
+  --theme-1b2c44:#e2e8f0;
+  --theme-3a2c10:#fff3d6;
+  --theme-0f1418:#ffffff;
+  --theme-0d1216:#edf1f7;
+  --theme-11171c:#edf1f7;
+  --theme-171e24:#e2e8f0;
+  --theme-1b2229:#e2e8f0;
+}
+html[data-theme="light"] .top,
+html[data-theme="light"] .chip,
+html[data-theme="light"] .geo-tooltip,
+html[data-theme="light"] .user-map-row .geo-top {background:#fffffff2;border-color:var(--border)}
+html[data-theme="light"] .geo-tooltip b {color:var(--text)}
+html[data-theme="light"] .ck svg {stroke:#fff}
+html[data-theme="light"] canvas#flow,
+html[data-theme="light"] .floaters {display:none}
+
+/* Keep native controls, table headers and geographic labels on light surfaces. */
+html[data-theme="light"] input[type="date"] {color-scheme:light!important}
+html[data-theme="light"] th {background:var(--c2);color:var(--t2)}
+html[data-theme="light"] .user-map-row .geo-side {background:#fffffff2;border-color:var(--border)}
+html[data-theme="light"] .geo-card,
+html[data-theme="light"] .geo-wrap {background:#edf1f7;box-shadow:none}
+html[data-theme="light"] #geo-map .geo-ocean {fill:#edf1f7}
+html[data-theme="light"] #geo-map .geo-country-fill {fill:#c4ceda}
+html[data-theme="light"] #geo-map .geo-country-shadow {opacity:.12}
+html[data-theme="light"] #geo-map .geo-country,
+html[data-theme="light"] #geo-map .geo-state {stroke:#506176;opacity:.8}
+html[data-theme="light"] .geo-top .gt-track {background:#e2e8f0}
+html[data-theme="light"] .btn-grn:hover:not(:disabled),
+html[data-theme="light"] .btn-approve:hover {background:#125d29}
+html[data-theme="light"] .btn-blu:hover:not(:disabled) {background:#075393}
+html[data-theme="light"] .btn-red:hover:not(:disabled) {background:#9e2020}
+
+/* Data-series swatches keep their hues; their text uses readable foregrounds. */
+html[data-theme="light"] .model-chip .mname {color:var(--t)}
+html[data-theme="light"] .client-chip,
+html[data-theme="light"] #recent-rows td:nth-child(4),
+html[data-theme="light"] #recent-tbody td:nth-child(4) {color:var(--t)!important}
+
+/* Routing is content; only onboarding's decorative canvas is hidden above. */
+html[data-theme="light"] .gw {background:linear-gradient(165deg,var(--c1),var(--c2))}
+html[data-theme="light"] {
+  --theme-04121f:#fff;
+  --theme-04140a:#fff;
+  --theme-192128:#edf1f7;
+  --theme-151a1f:#edf1f7;
+  --theme-ff6b6b:#bd2525;
+  --theme-c0aaff:#7040a5;
+}

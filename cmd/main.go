@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/redhat-et/pricetag-metering/internal/config"
+	"github.com/redhat-et/pricetag-metering/internal/dashboard"
 	"github.com/redhat-et/pricetag-metering/internal/handler"
 	"github.com/redhat-et/pricetag-metering/internal/k8s"
 	"github.com/redhat-et/pricetag-metering/internal/maasapi"
@@ -330,6 +331,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /assets/theme/", http.HandlerFunc(dashboard.ServeThemeAsset))
 	if meteringMode.ServesAPIRoutes() {
 		eventsHandler := handler.NewEventsHandler(store)
 		entitlementsHandler := handler.NewEntitlementsHandler(store, cfg)
