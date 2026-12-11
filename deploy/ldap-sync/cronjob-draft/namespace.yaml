@@ -1,0 +1,22 @@
+---
+# DRAFT ONLY. Proposed file under data/services/enmaas/namespaces/.
+# Name is proposed, not an existing or approved namespace.
+$schema: /openshift/namespace-1.yml
+labels:
+  service: enmaas
+name: enmaas-ldap-sync-stage
+description: EnMaaS LDAP directory synchronization staging jobs
+cluster:
+  $ref: /openshift/appsres09ue1/cluster.yml
+app:
+  $ref: /services/enmaas/app.yml
+environment:
+  $ref: /products/enmaas/environments/stage.yml
+managedRoles: true
+networkPoliciesAllow:
+- $ref: /openshift/appsres09ue1/namespaces/app-sre-observability-per-cluster.yml
+sharedResources:
+- $ref: /services/app-sre/shared-resources/global-pull-secret.yml
+# No database is provisioned here. Reuse the approved writable stage database.
+# Add verified Vault-backed secret references after paths/versions are agreed.
+# Workload delivery is intentionally not wired into a SaaS file yet.
