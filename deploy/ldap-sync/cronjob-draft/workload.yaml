@@ -1,0 +1,135 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: enmaas-ldap-sync
+  namespace: enmaas-ldap-sync-stage
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: enmaas-ldap-sync-output
+  namespace: enmaas-ldap-sync-stage
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # Confirm encrypted storage class, permissions, sizing and retention.
+  # Omitting storageClassName uses the cluster default; review before deployment.
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: enmaas-ldap-sync
+  namespace: enmaas-ldap-sync-stage
+  labels:
+    app: enmaas-ldap-sync
+spec:
+  suspend: true
+  schedule: "0 6 * * *" # Proposed daily 06:00 UTC; confirm with owner.
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # No automatic repeat until failure/retry behavior reviewed.
+      activeDeadlineSeconds: 1800 # Proposed runtime cap.
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app: enmaas-ldap-sync
+        spec:
+          serviceAccountName: enmaas-ldap-sync
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: sync
+            # Deliberate nonfunctional placeholder; replace with approved digest.
+            image: registry.invalid/enmaas/ldap-sync:REPLACE_WITH_APPROVED_DIGEST
+            imagePullPolicy: Always
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
+            env:
+            - name: HOME
+              value: /tmp
+            - name: TMPDIR
+              value: /tmp
+            # Existing ldapsearch-based deploy/ldap-sync/Dockerfile.
+            # Override its ENTRYPOINT, which otherwise loops forever.
+            command: [/bin/bash, -c]
+            args:
+            - |
+              set -euo pipefail
+              umask 077
+              credentials_dir="$(mktemp -d /tmp/ldap-sync.XXXXXX)"
+              trap 'rm -rf "$credentials_dir"' EXIT
+              # OpenShift assigns an arbitrary UID. Copy mounted files so the
+              # LDAP password is owned by that UID and has required mode 600.
+              cp /secrets/ldap/password "$credentials_dir/ldap-password"
+              cp /secrets/database/url "$credentials_dir/database-url"
+              chmod 600 "$credentials_dir/ldap-password" "$credentials_dir/database-url"
+              run_dir="$(mktemp -d /output/run.XXXXXXXX)"
+              /bin/bash /app/scripts/sync-ldap-cost-centers.sh \
+                --password-file "$credentials_dir/ldap-password" \
+                --ca-file /secrets/ldap/ca.crt \
+                --database-url-file "$credentials_dir/database-url" \
+                --output-dir "$run_dir" \
+                --fields directory \
+                --dry-run
+            volumeMounts:
+            - name: ldap
+              mountPath: /secrets/ldap
+              readOnly: true
+            - name: database
+              mountPath: /secrets/database
+              readOnly: true
+            - name: output
+              mountPath: /output
+            - name: temporary
+              mountPath: /tmp
+          volumes:
+          - name: ldap
+            secret:
+              # Proposed contract, not an existing Secret or verified Vault path.
+              secretName: enmaas-ldap-sync-bind
+              defaultMode: 0444
+              items:
+              - key: password
+                path: password
+              - key: ca.crt
+                path: ca.crt
+          - name: database
+            secret:
+              # Must reference writable STAGE DB only, with TLS verification.
+              secretName: enmaas-ldap-sync-database
+              defaultMode: 0444
+              items:
+              - key: url
+                path: url
+          - name: output
+            persistentVolumeClaim:
+              claimName: enmaas-ldap-sync-output
+          - name: temporary
+            emptyDir:
+              medium: Memory
+              sizeLimit: 64Mi
