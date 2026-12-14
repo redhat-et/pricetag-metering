@@ -139,6 +139,17 @@ make test-e2e   # e2e tests (requires the service, PostgreSQL, and Redis to be u
 > of the test binary's cache key — a plain `go test ./e2e-tests/` can replay a
 > stale cached result and print a pass without sending any requests.
 
+### Rust dependency scanning
+
+The `Rust dependency scan` GitHub Actions workflow generates a CycloneDX SBOM
+from `metering-admission/Cargo.toml` and `Cargo.lock`, then runs `snyk sbom test`
+against the RHOAI Snyk organization. It runs when those files change on `v2`,
+weekly to catch newly reported vulnerabilities, and on manual dispatch.
+Configure a repository Actions secret named `SNYK_TOKEN` with a token that can
+test SBOMs in the `red-hat-openshift-data-science-rhods` Snyk organization.
+The scan fails when Snyk finds high or critical vulnerabilities or when the
+token is missing. Rust dependencies are not scanned by the GitHub import.
+
 ## Architecture
 
 ```

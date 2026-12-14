@@ -1,0 +1,50 @@
+name: Rust dependency scan
+
+on:
+  push:
+    branches:
+      - v2
+    paths:
+      - metering-admission/Cargo.toml
+      - metering-admission/Cargo.lock
+      - .github/workflows/rust-snyk.yml
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  snyk-rust:
+    if: github.repository == 'redhat-et/pricetag-metering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.96.0
+
+      - name: Generate Cargo SBOM
+        run: |
+          cargo install cargo-cyclonedx --version 0.5.9 --locked
+          cargo metadata --manifest-path metering-admission/Cargo.toml --locked --format-version 1 > /dev/null
+          cargo cyclonedx --manifest-path metering-admission/Cargo.toml --format json --spec-version 1.5 --target all
+          jq -e '[.components[] | select((.purl // "") | startswith("pkg:cargo/"))] | length > 0' metering-admission/bom.json
+
+      - name: Install Snyk CLI
+        uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+
+      - name: Scan Rust dependencies
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+          SNYK_CFG_ORG: red-hat-openshift-data-science-rhods
+        run: |
+          if [ -z "$SNYK_TOKEN" ]; then
+            echo 'Configure the SNYK_TOKEN repository secret to run the Rust dependency scan.' >&2
+            exit 1
+          fi
+          snyk sbom test --file=metering-admission/bom.json --severity-threshold=high
