@@ -1,6 +1,13 @@
 name: Rust dependency scan
 
 on:
+  pull_request:
+    branches:
+      - v2
+    paths:
+      - metering-admission/Cargo.toml
+      - metering-admission/Cargo.lock
+      - .github/workflows/rust-snyk.yml
   push:
     branches:
       - v2
@@ -33,12 +40,14 @@ jobs:
           cargo install cargo-cyclonedx --version 0.5.9 --locked
           cargo metadata --manifest-path metering-admission/Cargo.toml --locked --format-version 1 > /dev/null
           cargo cyclonedx --manifest-path metering-admission/Cargo.toml --format json --spec-version 1.5 --target all
-          jq -e '[.components[] | select((.purl // "") | startswith("pkg:cargo/"))] | length > 0' metering-admission/bom.json
+          jq -e '[.components[] | select((.purl // "") | startswith("pkg:cargo/"))] | length > 0' metering-admission/metering-admission.cdx.json
 
       - name: Install Snyk CLI
+        if: github.event_name != 'pull_request'
         uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
 
       - name: Scan Rust dependencies
+        if: github.event_name != 'pull_request'
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
           SNYK_CFG_ORG: red-hat-openshift-data-science-rhods
@@ -47,4 +56,4 @@ jobs:
             echo 'Configure the SNYK_TOKEN repository secret to run the Rust dependency scan.' >&2
             exit 1
           fi
-          snyk sbom test --file=metering-admission/bom.json --severity-threshold=high
+          snyk sbom test --file=metering-admission/metering-admission.cdx.json --severity-threshold=high
