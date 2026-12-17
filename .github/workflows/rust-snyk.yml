@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   snyk-rust:
-    if: github.repository == 'redhat-et/pricetag-metering'
+    if: github.repository == 'redhat-et/pricetag-metering' || github.repository == 'opendatahub-io/ai-metering-service'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,6 +43,8 @@ jobs:
           jq -e '[.components[] | select((.purl // "") | startswith("pkg:cargo/"))] | length > 0' metering-admission/metering-admission.cdx.json
 
       - name: Install Snyk CLI
+        # Pull requests, including those from forks, do not receive the Snyk token.
+        # The credentialed scan runs on pushes, schedules, and manual dispatches.
         if: github.event_name != 'pull_request'
         uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
 
