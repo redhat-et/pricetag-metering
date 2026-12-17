@@ -1229,8 +1229,8 @@ function dpRenderRows() {
     var dash = !dpBlocked[code];
     var enm = !dpEnmaas[code];
     return '<tr><td>' + esc(dpName(code)) + '</td><td class="dim">' + esc(code) + '</td>' +
-      '<td style="text-align:center"><input type="checkbox" ' + (dash ? 'checked' : '') + ' onchange="setCountryAccess(\'' + esc(code) + '\', !this.checked, dpEnmaas[\'' + esc(code) + '\'])"></td>' +
-      '<td style="text-align:center"><input type="checkbox" ' + (enm ? 'checked' : '') + ' onchange="setCountryAccess(\'' + esc(code) + '\', dpBlocked[\'' + esc(code) + '\'], !this.checked)"></td></tr>';
+      '<td style="text-align:center"><input type="checkbox" ' + (dash ? 'checked' : '') + ' onchange="setCountryAccess(\'' + jsq(code) + '\', !this.checked, dpEnmaas[\'' + jsq(code) + '\'])"></td>' +
+      '<td style="text-align:center"><input type="checkbox" ' + (enm ? 'checked' : '') + ' onchange="setCountryAccess(\'' + jsq(code) + '\', dpBlocked[\'' + jsq(code) + '\'], !this.checked)"></td></tr>';
   });
   document.getElementById('dp-rows').innerHTML = rows.join('') ||
     '<tr><td colspan="4" class="dim">No countries match the filter.</td></tr>';
@@ -1492,7 +1492,7 @@ function renderModelPicker() {
         return '<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:12px;cursor:pointer">' +
           '<input type="checkbox" style="width:auto;margin-top:2px" ' + (maPickerSelection.has(m.id) ? 'checked' : '') +
 //MODE:cluster
-          ' onchange="toggleModelPicker(\'' + esc(m.id).replace(/'/g, "\\'") + '\',this.checked)">' +
+          ' onchange="toggleModelPicker(\'' + jsq(m.id) + '\',this.checked)">' +
 //MODE:end
 //MODE:standalone
           ' onchange="toggleModelPicker(\'' + jsq(m.id) + '\',this.checked)">' +
@@ -1557,7 +1557,7 @@ function renderModelAccessRoles() {
     var retire = r.is_default
       ? '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px" disabled title="Replace the default role before retiring it">Retire</button>'
 //MODE:cluster
-      : '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px;color:#ff6b6b" onclick="retireModelAccessRole(\'' + esc(r.role_id) + '\')">Retire</button>';
+      : '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px;color:#ff6b6b" onclick="retireModelAccessRole(\'' + jsq(r.role_id) + '\')">Retire</button>';
 //MODE:end
 //MODE:standalone
       : '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px;color:#ff6b6b" onclick="retireModelAccessRole(\'' + jsq(r.role_id) + '\')">Retire</button>';
@@ -1570,7 +1570,7 @@ function renderModelAccessRoles() {
       '<td class="ts" title="' + esc(models.join(', ')) + '">' + esc(sample || '—') + '</td>' +
       '<td style="white-space:nowrap">' +
 //MODE:cluster
-        '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px;margin-right:6px" onclick="editModelAccessRole(\'' + esc(r.role_id) + '\')">Edit</button>' +
+        '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px;margin-right:6px" onclick="editModelAccessRole(\'' + jsq(r.role_id) + '\')">Edit</button>' +
 //MODE:end
 //MODE:standalone
         '<button class="btn btn-outline" style="padding:4px 10px;font-size:10px;margin-right:6px" onclick="editModelAccessRole(\'' + jsq(r.role_id) + '\')">Edit</button>' +
@@ -2230,7 +2230,7 @@ function renderModelAccessSubjects() {
     var personName = s.display_name || s.email || s.external_id;
     var personSub = s.email && s.email !== personName ? s.email : '';
 //MODE:cluster
-    return '<tr style="cursor:pointer" onclick="showModelAccessEffective(\'' + esc(s.subject_id) + '\')">' +
+    return '<tr style="cursor:pointer" onclick="showModelAccessEffective(\'' + jsq(s.subject_id) + '\')">' +
 //MODE:end
 //MODE:standalone
     return '<tr style="cursor:pointer" onclick="showModelAccessEffective(\'' + jsq(s.subject_id) + '\')">' +
@@ -2269,7 +2269,7 @@ function showModelAccessEffective(subjectID) {
       : '<span class="ts">none</span>';
     var roleChips = (e.role_refs || []).length ? e.role_refs.map(function(ref) {
 //MODE:cluster
-      return '<span class="tag tag-blu">' + esc(ref.name) + ' <button class="btn" style="padding:0;background:none;color:inherit;font-weight:700" title="Remove role" onclick="removeRoleFromEffective(\'' + esc(ref.role_id) + '\')">&times;</button></span>';
+      return '<span class="tag tag-blu">' + esc(ref.name) + ' <button class="btn" style="padding:0;background:none;color:inherit;font-weight:700" title="Remove role" onclick="removeRoleFromEffective(\'' + jsq(ref.role_id) + '\')">&times;</button></span>';
 //MODE:end
 //MODE:standalone
       return '<span class="tag tag-blu">' + esc(ref.name) + ' <button class="btn" style="padding:0;background:none;color:inherit;font-weight:700" title="Remove role" onclick="removeRoleFromEffective(\'' + jsq(ref.role_id) + '\')">&times;</button></span>';
@@ -2359,7 +2359,7 @@ function loadModelAccessCredits(subjectID) {
         '<span>' + (c.expires_at ? 'expires ' + esc(String(c.expires_at).slice(0, 10)) : 'no expiry') + '</span>' +
         '<span class="ts">' + esc(c.reason) + '</span>' +
 //MODE:cluster
-        '<button class="btn btn-outline" style="padding:2px 6px;font-size:10px" onclick="removeModelAccessCredit(\'' + esc(c.credit_id) + '\')">Remove</button>' +
+        '<button class="btn btn-outline" style="padding:2px 6px;font-size:10px" onclick="removeModelAccessCredit(\'' + jsq(c.credit_id) + '\')">Remove</button>' +
 //MODE:end
 //MODE:standalone
         '<button class="btn btn-outline" style="padding:2px 6px;font-size:10px" onclick="removeModelAccessCredit(\'' + jsq(c.credit_id) + '\')">Remove</button>' +
@@ -2508,7 +2508,7 @@ function loadModelAccessTokenCredits(subjectID) {
         '<span class="tag tag-blu">' + esc(fmtTokens(c.amount_tokens)) + '</span>' +
         '<span>' + (c.expires_at ? 'expires ' + esc(String(c.expires_at).slice(0, 10)) : 'no expiry') + '</span>' +
         '<span class="ts">' + esc(c.reason) + '</span>' +
-        '<button class="btn btn-outline" style="padding:2px 6px;font-size:10px" onclick="removeModelAccessTokenCredit(\'' + esc(c.credit_id) + '\')">Remove</button>' +
+        '<button class="btn btn-outline" style="padding:2px 6px;font-size:10px" onclick="removeModelAccessTokenCredit(\'' + jsq(c.credit_id) + '\')">Remove</button>' +
       '</div>';
     }).join('');
   }).catch(function() { var el = document.getElementById('ma-token-credit-list'); if (el) el.textContent = 'Tokens unavailable.'; });
@@ -3725,7 +3725,7 @@ function loadKeys() {
         + '<td>';
 
       if (status === 'active') {
-        var keyId = esc(k.id || k.keyId || k.key_id || '');
+        var keyId = jsq(k.id || k.keyId || k.key_id || '');
         html += '<button class="btn btn-red" onclick="revokeKey(\'' + keyId + '\')">Revoke</button>';
       }
 

@@ -234,10 +234,10 @@ function renderModels(){
   var c=document.getElementById('mList');
   c.innerHTML=models.map(function(m){
     var fn=friendlyName(m),pn=modelProvider(m),sel=m.name===selected;
-    return '<div class="m-card'+(sel?' sel':'')+'" data-m="'+m.name+'" onclick="selectModel(\''+m.name+'\')">'
-      +'<div class="m-top"><div class="m-name">'+fn+'</div><span class="m-badge">external</span></div>'
-      +'<div class="m-sub">'+m.name+'</div>'
-      +'<div class="m-provider">via <strong>'+pn+'</strong></div>'
+    return '<div class="m-card'+(sel?' sel':'')+'" data-m="'+pmEsc(m.name)+'" onclick="selectModel(\''+jsq(m.name)+'\')">'
+      +'<div class="m-top"><div class="m-name">'+pmEsc(fn)+'</div><span class="m-badge">external</span></div>'
+      +'<div class="m-sub">'+pmEsc(m.name)+'</div>'
+      +'<div class="m-provider">via <strong>'+pmEsc(pn)+'</strong></div>'
       +'</div>';
   }).join('');
 }
@@ -250,27 +250,27 @@ function renderPlugins(){
     document.getElementById('gwProfile').innerHTML=config.profiles.length+' filter chains';
     var html='';
     config.profiles.forEach(function(p){
-      html+='<div class="gw-label" style="margin-top:10px">'+p.name+'</div>';
+      html+='<div class="gw-label" style="margin-top:10px">'+pmEsc(p.name)+'</div>';
       (p.requestPlugins||[]).forEach(function(n){
-        html+='<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+n+'</div></div>';
+        html+='<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+pmEsc(n)+'</div></div>';
       });
       (p.responsePlugins||[]).forEach(function(n){
-        html+='<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+n+'</div></div>';
+        html+='<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+pmEsc(n)+'</div></div>';
       });
     });
     document.getElementById('reqPlugins').innerHTML=html;
     return;
   }
   var p=config.profiles[0];
-  document.getElementById('gwProfile').innerHTML='Chain: <strong>'+p.name+'</strong>';
+  document.getElementById('gwProfile').innerHTML='Chain: <strong>'+pmEsc(p.name)+'</strong>';
   document.getElementById('reqPlugins').innerHTML=(p.requestPlugins||[]).map(function(n){
-    return '<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+n+'</div></div>';
+    return '<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+pmEsc(n)+'</div></div>';
   }).join('');
   var resEl=document.getElementById('resPlugins');
   if(p.responsePlugins&&p.responsePlugins.length>0){
     resEl.style.display='';
     resEl.innerHTML=(p.responsePlugins||[]).map(function(n){
-      return '<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+n+'</div></div>';
+      return '<div class="plg"><div class="plg-dot"></div><div class="plg-name">'+pmEsc(n)+'</div></div>';
     }).join('');
   }
 }
@@ -304,16 +304,16 @@ function renderProviders(){
         var badgeText=weight>0?'weight: '+weight:'disabled (0)';
         weightHtml='<div class="p-weight">'
           +'<span class="p-weight-badge '+badgeCls+'">'+badgeText+'</span>'
-          +'<input type="number" class="w-input" min="0" max="100" value="'+weight+'" data-prov="'+p.name+'">'
+          +'<input type="number" class="w-input" min="0" max="100" value="'+pmEsc(weight)+'" data-prov="'+pmEsc(p.name)+'">'
           +'</div>';
       }
     }
 
-    return '<div class="'+cls+'" data-p="'+p.name+'">'
-      +'<div class="p-top"><div class="p-name" style="color:'+(configured||!model?color:'var(--t2)')+'">'+p.provider+'</div></div>'
-      +'<div class="p-endpoint">'+p.endpoint+'</div>'
+    return '<div class="'+cls+'" data-p="'+pmEsc(p.name)+'">'
+      +'<div class="p-top"><div class="p-name" style="color:'+(configured||!model?color:'var(--t2)')+'">'+pmEsc(p.provider)+'</div></div>'
+      +'<div class="p-endpoint">'+pmEsc(p.endpoint)+'</div>'
       +'<div class="p-meta">'
-      +'<span class="p-tag auth">'+p.authType+'</span>'
+      +'<span class="p-tag auth">'+pmEsc(p.authType)+'</span>'
       +'<span class="p-tag '+(p.hasCredentials?'cred-ok':'cred-no')+'">'+(p.hasCredentials?'key ready':'no key')+'</span>'
       +'</div>'
       +weightHtml
@@ -348,7 +348,7 @@ function saveWeights(){
   });
   if(!changed){cancelEdit();return;}
 
-  fetch('/api/v1/admin/models/'+model.name+'/weights',{
+  fetch('/api/v1/admin/models/'+encodeURIComponent(model.name)+'/weights',{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(body)
   }).then(function(r){
@@ -444,6 +444,11 @@ init();
 <script>
 // ── Model pricing modal (shared rate card across all pages) ─────────
 function pmEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+// jsq mirrors admin.html's helper: values spliced into inline JS string
+// literals inside HTML attributes must neutralise & as well as quotes,
+// because the HTML parser decodes entities back into characters before
+// the handler's JavaScript runs.
+function jsq(s){if(s==null)return '';return String(s).replace(/[&'"<\n\r]/g,function(c){return '\\x'+('0'+c.charCodeAt(0).toString(16)).slice(-2);});}
 function pmPrice(v){v=+v||0;return v>0?'$'+v.toLocaleString(undefined,{maximumFractionDigits:3}):'<span class="pm-zero">–</span>';}
 function pmDiscount(m){if(m.discount_percent!=null)return +m.discount_percent||0;var p=[['input_cost_per_mtok','list_input_cost_per_mtok'],['output_cost_per_mtok','list_output_cost_per_mtok'],['cache_read_cost_per_mtok','list_cache_read_cost_per_mtok'],['cache_write_cost_per_mtok','list_cache_write_cost_per_mtok']],d=[];p.forEach(function(x){var e=+m[x[0]]||0,l=+m[x[1]]||0;if(l>0)d.push(100*(1-e/l));});if(!d.length)return null;return Math.max(0,Math.min.apply(null,d));}
 function pmRate(e,l,free,d){var baseline=+l||0;if(!(baseline>0)&&(+d||0)>0&&(+(e)||0)>0)baseline=(+e)/(1-(+d/100));var out=(+e||0)>0?pmPrice(e):(free?'$0':'<span class="pm-zero">–</span>');if(baseline>0&&Math.abs((+e||0)-baseline)>.000001)out+='<div class="pm-list">reference '+pmPrice(baseline)+'</div>';return out;}

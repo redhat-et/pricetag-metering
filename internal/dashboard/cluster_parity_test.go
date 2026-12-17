@@ -14,7 +14,7 @@ import (
 // catch that class of drift; only a byte compare can.
 var clusterGoldenHashes = map[string]string{
 	"account.html":   "92ed24e51539135839d96a7bb82da669856922934551d60bd5ff334d22688d43",
-	"admin.html":     "bdcdcbe4b52c87f77c49b08d9ce4e2fc75b8ee53d82e54579f85e68587f95f00",
+	"admin.html":     "8773ecac4021860f679847cc4b9cfba1dddca485c5e94e1ac6abe5e5effcf38d",
 	"dashboard.html": "cb84b28c486c654020d4b30e72412c4d397e0a1188f0e3d06b954ab70c036bc5",
 	"manager.html":   "e61803baa41434fb090bd7122e4278ff8d2994be744f364a833dacc7ea5dfff5",
 }
