@@ -139,6 +139,9 @@ func LocalPrices() []ModelPrice {
 		// Inkling-2-Small on the curvebender cluster, same rationale as GLM,
 		// DeepSeek, and Muse: internally hosted via LiteLLM, billed at $0.
 		{Model: "rits/thinkingmachines/Inkling-2-Small", Provider: "vllm"},
+		// Ergo on the curvebender cluster, same rationale as GLM, DeepSeek,
+		// Muse, and Inkling: internally hosted via LiteLLM, billed at $0.
+		{Model: "rits/Amazon-FMR/Ergo", Provider: "vllm"},
 	}
 }
 

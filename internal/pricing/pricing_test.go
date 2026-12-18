@@ -235,7 +235,7 @@ func TestLocalPrices_OpenRouterParity(t *testing.T) {
 
 	// Rates are an OpenRouter parity snapshot (per MTok). If these drift the
 	// dashboard's hosted-vs-vendor comparison silently lies, so pin them.
-	// GLM, DeepSeek, Muse, and Inkling are the deliberate zero-rate
+	// GLM, DeepSeek, Muse, Inkling, and Ergo are the deliberate zero-rate
 	// exceptions: every rate is 0 by design (free), while retired Qwen ids
 	// are deprecated — priced for history, off the list.
 	want := map[string]ModelPrice{
@@ -245,6 +245,7 @@ func TestLocalPrices_OpenRouterParity(t *testing.T) {
 		"rits/deepseek-ai/DeepSeek-V4.1-Flash-1017":        {Provider: "vllm"},
 		"rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4": {Provider: "vllm"},
 		"rits/thinkingmachines/Inkling-2-Small":            {Provider: "vllm"},
+		"rits/Amazon-FMR/Ergo":                             {Provider: "vllm"},
 	}
 	wantDeprecated := map[string]bool{
 		"Qwen3.8-27B-FP8":                   true,
