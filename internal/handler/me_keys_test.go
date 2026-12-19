@@ -441,7 +441,7 @@ func openFreshStoreWithAdmin(t *testing.T, dsn string) (*storage.Store, *sql.DB)
 		query = rest[q:]
 	}
 	testDSN := dsn[:slash+1] + dbName + query
-	store, err := storage.New(testDSN, 0, storage.PoolConfig{})
+	store, err := storage.New(testDSN, 0, storage.PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("open fresh store: %v", err)
 	}

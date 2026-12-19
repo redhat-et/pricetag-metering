@@ -673,3 +673,31 @@ func TestModelCatalogSourceConfiguration(t *testing.T) {
 		})
 	}
 }
+
+// MIGRATION_TIMEOUT_SECONDS bounds the whole startup migration pass. The
+// default is the historical hardcoded value (5 minutes); a snapshot-restore
+// boot against production-sized data needs a longer window. Unset, invalid,
+// and non-positive values must all fall back to the default so a typo can
+// never zero the budget.
+func TestMigrationTimeoutEnv(t *testing.T) {
+	os.Unsetenv("MIGRATION_TIMEOUT_SECONDS")
+	cfg := Load()
+	if cfg.MigrationTimeoutSeconds != 300 {
+		t.Errorf("MigrationTimeoutSeconds default = %d, want 300", cfg.MigrationTimeoutSeconds)
+	}
+	t.Setenv("MIGRATION_TIMEOUT_SECONDS", "1800")
+	cfg = Load()
+	if cfg.MigrationTimeoutSeconds != 1800 {
+		t.Errorf("MigrationTimeoutSeconds override = %d, want 1800", cfg.MigrationTimeoutSeconds)
+	}
+	t.Setenv("MIGRATION_TIMEOUT_SECONDS", "0")
+	cfg = Load()
+	if cfg.MigrationTimeoutSeconds != 300 {
+		t.Errorf("MigrationTimeoutSeconds zero = %d, want 300 fallback", cfg.MigrationTimeoutSeconds)
+	}
+	t.Setenv("MIGRATION_TIMEOUT_SECONDS", "bogus")
+	cfg = Load()
+	if cfg.MigrationTimeoutSeconds != 300 {
+		t.Errorf("MigrationTimeoutSeconds invalid = %d, want 300 fallback", cfg.MigrationTimeoutSeconds)
+	}
+}

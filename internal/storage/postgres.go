@@ -171,9 +171,19 @@ type PoolConfig struct {
 	ConnMaxLifetime time.Duration
 }
 
-const migrationTimeout = 5 * time.Minute
+// DefaultMigrationTimeout bounds the startup migration pass when the caller
+// supplies no value. Five minutes is the historical hardcoded budget; it is
+// fine for steady-state boots where every statement is an idempotent no-op,
+// but a boot against freshly restored production-sized data (snapshot
+// imports, DR restores) can exceed it — the deadline cancels the in-flight
+// statement (Postgres 57014) and the pod crash-loops. Deployments restored
+// from snapshots should raise it via MIGRATION_TIMEOUT_SECONDS.
+const DefaultMigrationTimeout = 5 * time.Minute
 
-func New(databaseURL string, tokenQuota int64, pool PoolConfig) (*Store, error) {
+func New(databaseURL string, tokenQuota int64, pool PoolConfig, migrationTimeout time.Duration) (*Store, error) {
+	if migrationTimeout <= 0 {
+		migrationTimeout = DefaultMigrationTimeout
+	}
 	db, err := sql.Open("postgres", databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)

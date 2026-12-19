@@ -22,6 +22,11 @@ import (
 // access (computeUsageStats HasAccess:true for tokenQuota <= 0).
 const DefaultMonthlyTokenQuota = 100_000_000
 
+// DefaultMigrationTimeoutSeconds is the startup migration budget applied
+// when MIGRATION_TIMEOUT_SECONDS is unset: the historical hardcoded
+// 5-minute value.
+const DefaultMigrationTimeoutSeconds = 300
+
 // MeteringMode selects which workloads a process runs.
 //
 //   - all: serves the HTTP API and owns rollup maintenance/backfill (default;
@@ -152,6 +157,14 @@ type Config struct {
 	// DBConnMaxLifetimeSeconds bounds the lifetime of a pooled
 	// connection, guarding against stale connections.
 	DBConnMaxLifetimeSeconds int
+
+	// MigrationTimeoutSeconds bounds the whole startup migration pass
+	// (base schema, org, quota, model policy, partner users). The default
+	// is the historical hardcoded value; a boot against freshly restored
+	// production-sized data — snapshot imports, DR restores — needs a
+	// longer window or the deadline cancels in-flight DDL mid-pass
+	// (Postgres 57014) and the pod crash-loops without ever finishing.
+	MigrationTimeoutSeconds int
 
 	// EventSource labels ingested events that arrive without a
 	// CloudEvents `source` attribute.
@@ -552,10 +565,14 @@ func Load() Config {
 		ModelCatalogSource:       strings.TrimSpace(os.Getenv("MODEL_CATALOG_SOURCE")),
 		DBMaxIdleConns:           envInt("DB_MAX_IDLE_CONNS", 10),
 		DBConnMaxLifetimeSeconds: envInt("DB_CONN_MAX_LIFETIME_SECONDS", 14400),
-		EventSource:              envDefault("EVENT_SOURCE", "ai-gateway"),
-		UserHeader:               envDefault("AUTH_USER_HEADER", "X-Forwarded-User"),
-		GroupsHeader:             envDefault("AUTH_GROUPS_HEADER", "X-Forwarded-Groups"),
-		AdminUsers:               envList("ADMIN_USERS"),
+		// A non-positive value must never zero the budget: the migration
+		// pass would be cancelled before its first statement completes, so
+		// unset/invalid/<= 0 all resolve to the default.
+		MigrationTimeoutSeconds: envPositiveInt("MIGRATION_TIMEOUT_SECONDS", DefaultMigrationTimeoutSeconds),
+		EventSource:             envDefault("EVENT_SOURCE", "ai-gateway"),
+		UserHeader:              envDefault("AUTH_USER_HEADER", "X-Forwarded-User"),
+		GroupsHeader:            envDefault("AUTH_GROUPS_HEADER", "X-Forwarded-Groups"),
+		AdminUsers:              envList("ADMIN_USERS"),
 		// The gateway operators. Set via the SUPERADMIN_USERS deployment
 		// env var (comma/space separated); empty means no one holds the
 		// super-admin surfaces, so the deployment must set it explicitly.
@@ -892,6 +909,16 @@ func envListDefault(key string, fallback []string) []string {
 
 func envInt(key string, fallback int) int {
 	if v, err := strconv.Atoi(os.Getenv(key)); err == nil && v >= 0 {
+		return v
+	}
+	return fallback
+}
+
+// envPositiveInt is envInt for settings where zero is meaningless (a budget
+// of zero can never complete its work), so a non-positive value falls back
+// to the default instead of being honored literally.
+func envPositiveInt(key string, fallback int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil && v > 0 {
 		return v
 	}
 	return fallback

@@ -34,7 +34,7 @@ func openHandlerTestStore(t *testing.T) (*storage.Store, context.Context) {
 	}
 	admin.Close()
 	testDSN := replaceHandlerDBName(dsn, dbName)
-	store, err := storage.New(testDSN, 0, storage.PoolConfig{})
+	store, err := storage.New(testDSN, 0, storage.PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("connect fresh db: %v", err)
 	}

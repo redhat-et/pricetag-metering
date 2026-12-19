@@ -19,7 +19,7 @@ func TestLiveRollupConfigurationMatrixIntegration(t *testing.T) {
 		t.Skip("DATABASE_URL not set — live rollup matrix needs PostgreSQL")
 	}
 
-	store, err := New(dsn, 0, PoolConfig{})
+	store, err := New(dsn, 0, PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

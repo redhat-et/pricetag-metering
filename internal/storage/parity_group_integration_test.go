@@ -14,7 +14,7 @@ func testIntegrationStore(t *testing.T) (*Store, context.Context) {
 	if dsn == "" {
 		t.Skip("DATABASE_URL not set — parity group normalization needs PostgreSQL")
 	}
-	store, err := New(dsn, 0, PoolConfig{})
+	store, err := New(dsn, 0, PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

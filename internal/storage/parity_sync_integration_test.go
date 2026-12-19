@@ -17,7 +17,7 @@ func TestParitySyncLatchIntegration(t *testing.T) {
 		t.Skip("DATABASE_URL not set — parity latch needs PostgreSQL")
 	}
 
-	store, err := New(dsn, 0, PoolConfig{})
+	store, err := New(dsn, 0, PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestParitySyncStaleVerdictDoesNotLatchIntegration(t *testing.T) {
 		t.Skip("DATABASE_URL not set — parity state sync needs PostgreSQL")
 	}
 
-	store, err := New(dsn, 0, PoolConfig{})
+	store, err := New(dsn, 0, PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestParitySyncMissingMetaKeepsConfirmedRollupsServingIntegration(t *testing
 		t.Skip("DATABASE_URL not set — parity state sync needs PostgreSQL")
 	}
 
-	store, err := New(dsn, 0, PoolConfig{})
+	store, err := New(dsn, 0, PoolConfig{}, 0)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
