@@ -218,6 +218,13 @@ func TestAdminEscapesAttributesAndInlineHandlerStrings(t *testing.T) {
 		"jsq(p.slug)",
 		"value=\"' + esc(p.first_name || '') + '\"",
 		"value=\"' + esc(p.last_name || '') + '\"",
+		"jsq(code)",
+		"jsq(m.id)",
+		"jsq(r.role_id)",
+		"jsq(s.subject_id)",
+		"jsq(ref.role_id)",
+		"jsq(c.credit_id)",
+		"var keyId = jsq(",
 	} {
 		if !bytes.Contains(data, []byte(want)) {
 			t.Errorf("admin.html no longer contains %q", want)
@@ -235,9 +242,53 @@ func TestAdminEscapesAttributesAndInlineHandlerStrings(t *testing.T) {
 		"addToGroup('\\'' + esc(name)",
 		"openInviteFor('\\'' + esc(p.slug)",
 		"setPersonField('\\'' + esc(p.slug)",
+		"setCountryAccess('\\'' + esc(code)",
+		"toggleModelPicker('\\'' + esc(m.id)",
+		"retireModelAccessRole('\\'' + esc(r.role_id)",
+		"editModelAccessRole('\\'' + esc(r.role_id)",
+		"showModelAccessEffective('\\'' + esc(s.subject_id)",
+		"removeRoleFromEffective('\\'' + esc(ref.role_id)",
+		"removeModelAccessCredit('\\'' + esc(c.credit_id)",
+		"removeModelAccessTokenCredit('\\'' + esc(c.credit_id)",
+		"var keyId = esc(",
 	} {
 		if bytes.Contains(data, []byte(bad)) {
 			t.Errorf("admin.html still interpolates %q into an inline handler", bad)
+		}
+	}
+}
+
+// routing.html renders /api/v1/admin/* JSON into attributes, text nodes, and
+// inline handlers; every field must go through pmEsc or jsq, and URL paths
+// built from model names must be encoded.
+func TestRoutingEscapesAdminAPIData(t *testing.T) {
+	data := readMode(t, "routing.html", false)
+	for _, want := range []string{
+		"function jsq(s)",
+		`data-m="'+pmEsc(m.name)+'"`,
+		`selectModel(\''+jsq(m.name)+'\')`,
+		`'+pmEsc(fn)+'`,
+		`'+pmEsc(p.name)+'`,
+		`'+pmEsc(p.provider)+'`,
+		`'+pmEsc(p.endpoint)+'`,
+		`'+pmEsc(p.authType)+'`,
+		"encodeURIComponent(model.name)",
+	} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Errorf("routing.html no longer contains %q", want)
+		}
+	}
+	for _, bad := range []string{
+		`data-m="'+m.name+'`,
+		`selectModel(\''+m.name+'\'`,
+		`'+p.provider+'`,
+		`'+p.endpoint+'`,
+		`'+p.authType+'`,
+		`'<div class="plg-name">'+n+'</div>'`,
+		`'/api/v1/admin/models/'+model.name+'/weights'`,
+	} {
+		if bytes.Contains(data, []byte(bad)) {
+			t.Errorf("routing.html still interpolates %q unescaped", bad)
 		}
 	}
 }
