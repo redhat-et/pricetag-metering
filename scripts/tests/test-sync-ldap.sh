@@ -9,7 +9,7 @@
 #
 set -euo pipefail
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/sync-ldap-cost-centers.sh"
+SCRIPT="${SCRIPT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/sync-ldap-cost-centers.sh}"
 [[ -x "$SCRIPT" ]] || { echo "missing script: $SCRIPT" >&2; exit 1; }
 
 tmp="$(mktemp -d)"

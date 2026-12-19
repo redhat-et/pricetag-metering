@@ -232,3 +232,20 @@ changed it.
 - Keep `LDAP_SYNC_MIN_MATCHED` below the normal matched count but high enough
   to catch a broken LDAP search. A partial result is the dangerous case, not
   an empty one (empty is refused separately).
+
+## Local database regression test
+
+Keep the existing ldapsearch-based script for the daily CronJob proposal.
+To test SQL updates and rollback against disposable PostgreSQL 16
+(requires Docker; uses synthetic LDIF and removes the database afterward)
+
+```sh
+python3 scripts/tests/test-sync-ldap-postgres.py
+```
+
+This tests database behavior and image packaging, not live LDAP connectivity.
+See VALIDATION.md for coverage and remaining stage checks.
+
+The disabled internal-stage CronJob proposal is documented in
+[cronjob-draft/README.md](cronjob-draft/README.md). These files are not wired
+into deployment automation.

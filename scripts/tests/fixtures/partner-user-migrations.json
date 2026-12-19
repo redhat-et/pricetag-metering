@@ -1,0 +1,15 @@
+[
+  "CREATE TABLE IF NOT EXISTS partner_users (\n\t\t\tuser_id UUID PRIMARY KEY,\n\t\t\ttags JSONB NOT NULL CHECK (jsonb_typeof(tags) = 'object'),\n\t\t\trole TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),\n\t\t\tmanager_user_id UUID REFERENCES partner_users(user_id) ON DELETE SET NULL,\n\t\t\tactive BOOLEAN NOT NULL DEFAULT TRUE,\n\t\t\tkey_revocation_pending BOOLEAN NOT NULL DEFAULT FALSE,\n\t\t\tcreated_by TEXT NOT NULL,\n\t\t\tupdated_by TEXT NOT NULL,\n\t\t\tcreated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n\t\t\tupdated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n\t\t\trevoked_at TIMESTAMPTZ\n\t\t)",
+  "ALTER TABLE partner_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user'",
+  "ALTER TABLE partner_users ADD COLUMN IF NOT EXISTS manager_user_id UUID REFERENCES partner_users(user_id) ON DELETE SET NULL",
+  "CREATE INDEX IF NOT EXISTS partner_users_manager_idx ON partner_users (manager_user_id)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS partner_users_email_unique ON partner_users (LOWER(tags->>'email'))",
+  "CREATE INDEX IF NOT EXISTS partner_users_tags_gin ON partner_users USING GIN (tags jsonb_path_ops)",
+  "CREATE TABLE IF NOT EXISTS partner_user_logins (\n\t\t\tusername TEXT PRIMARY KEY,\n\t\t\tuser_id UUID NOT NULL REFERENCES partner_users(user_id),\n\t\t\tis_current BOOLEAN NOT NULL DEFAULT TRUE,\n\t\t\tcreated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n\t\t)",
+  "CREATE INDEX IF NOT EXISTS partner_user_logins_user_idx ON partner_user_logins (user_id)",
+  "CREATE INDEX IF NOT EXISTS partner_user_logins_username_lower_idx ON partner_user_logins (LOWER(username))",
+  "CREATE UNIQUE INDEX IF NOT EXISTS partner_user_logins_one_current ON partner_user_logins (user_id) WHERE is_current",
+  "CREATE TABLE IF NOT EXISTS partner_user_keys (\n\t\t\tkey_id TEXT PRIMARY KEY,\n\t\t\tuser_id UUID NOT NULL REFERENCES partner_users(user_id),\n\t\t\tusername TEXT NOT NULL,\n\t\t\tname TEXT NOT NULL,\n\t\t\tcreated_by TEXT NOT NULL,\n\t\t\tcreated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n\t\t\trevoked_at TIMESTAMPTZ\n\t\t)",
+  "CREATE INDEX IF NOT EXISTS partner_user_keys_user_idx ON partner_user_keys (user_id)",
+  "CREATE TABLE IF NOT EXISTS partner_user_model_allowlists (\n\t\t\tuser_id UUID PRIMARY KEY REFERENCES partner_users(user_id),\n\t\t\tmodels TEXT[] NOT NULL DEFAULT '{}',\n\t\t\tupdated_by TEXT NOT NULL,\n\t\t\tupdated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n\t\t)"
+]

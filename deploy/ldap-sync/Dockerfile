@@ -12,6 +12,7 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY scripts/sync-ldap-cost-centers.sh /app/scripts/sync-ldap-cost-centers.sh
+COPY scripts/ldap-sync-runner.py /app/scripts/ldap-sync-runner.py
 COPY deploy/ldap-sync/run-service.sh /app/run-service.sh
 RUN chmod 0755 /app/scripts/sync-ldap-cost-centers.sh /app/run-service.sh
 
