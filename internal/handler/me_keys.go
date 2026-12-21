@@ -63,9 +63,11 @@ func (h *AdminHandler) myKeyIdentity(w http.ResponseWriter, r *http.Request) (us
 		http.Error(w, "who are you?", http.StatusUnauthorized)
 		return "", "", nil, false
 	}
-	if h.cfg.StandaloneManagement() {
+	if h.cfg.StandaloneManagement() || h.cfg.PartnerUserKeyGroupTag != "" {
 		// Standalone keys always use the operator-configured unprivileged
 		// group, never a stale administrator group from the browser session.
+		// So do keys whose team comes from the directory: a provider such as
+		// IBMid asserts no groups at all.
 		if h.store == nil || h.cfg.PartnerUserKeyGroup == "" {
 			http.Error(w, "personal key management unavailable", http.StatusServiceUnavailable)
 			return "", "", nil, false
@@ -87,6 +89,9 @@ func (h *AdminHandler) myKeyIdentity(w http.ResponseWriter, r *http.Request) (us
 			return "", "", nil, false
 		}
 		group = h.cfg.PartnerUserKeyGroup
+		if team, _ := profile.Tags[h.cfg.PartnerUserKeyGroupTag].(string); strings.TrimSpace(team) != "" {
+			group = strings.TrimSpace(team)
+		}
 		return username, group, []string{group}, true
 	}
 	groups = NormalizeGroups(sessionGroups(r, h.cfg))

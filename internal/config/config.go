@@ -224,6 +224,10 @@ type Config struct {
 	// an accessible subscription, and inventing one silently would mint keys
 	// nobody can use. Unset leaves the key endpoints at 503.
 	PartnerUserKeyGroup string
+	// PartnerUserKeyGroupTag names a directory tag that holds the caller's
+	// team. When set, keys a user creates carry that team instead of
+	// PartnerUserKeyGroup, which stays the fallback.
+	PartnerUserKeyGroupTag string
 	// OrgInviteTTLHours bounds a key invite link: a single-use token that
 	// nobody opened is worthless once it expires.
 	OrgInviteTTLHours int
@@ -403,6 +407,15 @@ type OIDC struct {
 	// empty to let the provider show its own signed-out page.
 	PostLogoutRedirectURL string
 	Scopes                []string
+	// SubjectClaim names the verified claim that identifies a person when the
+	// provider issues no rhatUUID (IBMid, for example): "sub" or
+	// "preferred_username". The directory UUID is then derived from the issuer
+	// and that claim. Empty keeps the rhatUUID contract.
+	SubjectClaim string
+	// AutoProvision creates a directory row on first login. It grants no role.
+	// AllowedEmailDomains limits it, and must be set when it is on.
+	AutoProvision       bool
+	AllowedEmailDomains []string
 }
 
 func (o OIDC) EnabledAndConfigured() bool {
@@ -584,6 +597,7 @@ func Load() Config {
 		ModelPolicyAPISecrets:   envSecrets("MODEL_POLICY_API_SECRET", "MODEL_POLICY_API_SECRET_AIBT"),
 		ModelCatalogAPISecrets:  envSecrets("MODEL_CATALOG_API_SECRET", "MODEL_CATALOG_API_SECRET_AIBT"),
 		PartnerUserKeyGroup:     os.Getenv("PARTNER_USER_KEY_GROUP"),
+		PartnerUserKeyGroupTag:  os.Getenv("PARTNER_USER_KEY_GROUP_TAG"),
 		OrgInviteTTLHours:       envInt("ORG_INVITE_TTL_HOURS", 72),
 		KeyRotationOverlapDays:  envInt("KEY_ROTATION_OVERLAP_DAYS", 7),
 		// Off by default (PR #19 review): shipping the build must not be
@@ -646,6 +660,9 @@ func Load() Config {
 			RedirectURL:           os.Getenv("OIDC_REDIRECT_URL"),
 			PostLogoutRedirectURL: os.Getenv("OIDC_POST_LOGOUT_REDIRECT_URL"),
 			Scopes:                envListDefault("OIDC_SCOPES", []string{"openid", "profile", "email", "groups"}),
+			SubjectClaim:          strings.TrimSpace(os.Getenv("OIDC_SUBJECT_CLAIM")),
+			AutoProvision:         envBool("OIDC_AUTO_PROVISION", false),
+			AllowedEmailDomains:   envListDefault("OIDC_ALLOWED_EMAIL_DOMAINS", nil),
 		},
 		KeyPolicy: KeyPolicy{
 			DefaultExpiryHours: envInt("DEFAULT_KEY_EXPIRY_HOURS", 90*24),
