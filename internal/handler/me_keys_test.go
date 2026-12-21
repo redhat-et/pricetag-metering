@@ -114,6 +114,52 @@ func TestPersonalKeysDoNotInheritOldAdministratorSession(t *testing.T) {
 	}
 }
 
+// A provider that asserts no groups leaves the session without one. The key
+// group then comes from the directory, never from the session.
+func TestPersonalKeyGroupComesFromDirectoryTag(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL required")
+	}
+	store := openFreshStore(t, dsn)
+	for id, tags := range map[string]map[string]any{
+		"3f0c5b2e-0000-4000-8000-000000000001": {"email": "tagged@example.com", "first_name": "A", "last_name": "B", "team": "team-a"},
+		"3f0c5b2e-0000-4000-8000-000000000002": {"email": "untagged@example.com", "first_name": "A", "last_name": "B"},
+	} {
+		if _, err := store.CreatePartnerUser(t.Context(), "test", id, tags); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name, user, sessionGroups, tag, fallback string
+		status                                   int
+		want                                     string
+	}{
+		{"no tag configured, no session group", "tagged@example.com", "", "", "", 403, ""},
+		{"tag supplies the team", "tagged@example.com", "", "team", "default-team", 200, "team-a"},
+		{"tag wins over the session", "tagged@example.com", `["admins"]`, "team", "default-team", 200, "team-a"},
+		{"untagged user gets the fallback", "untagged@example.com", "", "team", "default-team", 200, "default-team"},
+		{"unknown user", "nobody@example.com", "", "team", "default-team", 403, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.Config{DeploymentMode: config.DeploymentModeCluster, UserHeader: "X-User", GroupsHeader: "X-Groups",
+				PartnerUserKeyGroup: tt.fallback, PartnerUserKeyGroupTag: tt.tag}
+			h := NewAdminHandler(nil, nil, cfg)
+			h.SetStore(store)
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/me/keys", nil)
+			r.Header.Set("X-User", tt.user)
+			if tt.sessionGroups != "" {
+				r.Header.Set("X-Groups", tt.sessionGroups)
+			}
+			w := httptest.NewRecorder()
+			_, group, _, ok := h.myKeyIdentity(w, r)
+			if ok != (tt.status == 200) || group != tt.want || (!ok && w.Code != tt.status) {
+				t.Fatalf("group = %q ok = %v status = %d, want %q and %d", group, ok, w.Code, tt.want, tt.status)
+			}
+		})
+	}
+}
+
 // A deactivation that commits while a self-service mint is in flight must
 // not hand out a live credential: the fresh key is revoked and the caller is
 // told the account is no longer active.

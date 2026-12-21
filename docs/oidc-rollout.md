@@ -74,6 +74,25 @@ sync creates manager placeholders that way). The first successful SSO login
 creates that missing `partner_user_logins` row from the merged email; it never
 creates the `partner_users` row itself.
 
+### Providers without `rhatUUID`
+
+The contract above is the default. A provider such as IBMid issues no
+`rhatUUID` and no groups. For those, set `OIDC_SUBJECT_CLAIM` to `sub` or
+`preferred_username`: the partner UUID becomes the version 5 UUID (URL
+namespace) of `<issuer>#<claim in lower case>`. An import that creates users
+ahead of their first login must derive the UUID the same way. The email is
+lowercased, because it becomes the login that keys and spend are recorded under.
+
+`OIDC_AUTO_PROVISION=true` also creates the missing `partner_users` row on first
+login. The user gets no role. Only domains in `OIDC_ALLOWED_EMAIL_DOMAINS` are
+accepted, and an address with `email_verified` false is refused. If the provider
+omits `email_verified`, the domain check trusts the email as sent, so enable this
+only for a provider that verifies addresses. An inactive user is not recreated,
+and an email that already belongs to another user is refused.
+
+`PARTNER_USER_KEY_GROUP_TAG` names the directory tag that holds a user's team,
+which then replaces session groups when users create keys.
+
 ### Session groups are bounded by the session lifetime
 
 The signed session lives for seven days. Its group list is captured from the

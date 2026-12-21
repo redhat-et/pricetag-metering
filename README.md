@@ -91,6 +91,10 @@ must never create a usable credential on their own.
 | `OIDC_REDIRECT_URL` | When OIDC is enabled | — | Must exactly match the registered callback, for example `/oauth/callback`. |
 | `OIDC_POST_LOGOUT_REDIRECT_URL` | No | — | Must be registered with the provider. Sent as `post_logout_redirect_uri` after RP-initiated logout; leave empty to use the provider's own signed-out page. |
 | `OIDC_SCOPES` | No | `openid profile email groups` | Space- or comma-separated OIDC scopes. |
+| `OIDC_SUBJECT_CLAIM` | No | — | For providers that issue no `rhatUUID`: `sub` or `preferred_username`. The partner UUID is derived from the issuer and this claim. Prefer `sub`; use `preferred_username` only if the provider never reassigns it. |
+| `OIDC_AUTO_PROVISION` | No | `false` | Creates a partner user without any role on first login. Requires `OIDC_ALLOWED_EMAIL_DOMAINS`. |
+| `OIDC_ALLOWED_EMAIL_DOMAINS` | With `OIDC_AUTO_PROVISION` | — | Email domains that may be auto-provisioned, space- or comma-separated. |
+| `PARTNER_USER_KEY_GROUP_TAG` | No | — | Partner user tag that holds the user's team. Keys users create carry it instead of a session group; users without the tag get `PARTNER_USER_KEY_GROUP`, which must also be set. |
 | `SESSION_SECRET` | When OIDC is enabled | — | Signs session and OIDC state cookies. Inject a long random value from a deployment Secret; without it sessions do not survive a restart and SSO logins are invalidated. |
 | `SESSION_COOKIE_SECURE` | No | `true` | Keep enabled in shared/stage/production. Set `false` only for local HTTP testing. |
 | `KEY_LOGIN_ENABLED` | No | `false` when `OIDC_ENABLED=true`, otherwise `true` | Exposes the API-key login form and `POST /login` key path. When SSO is configured, disable it so sessions always carry IdP group claims; local demos may set `true`. |

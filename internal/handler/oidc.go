@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/redhat-et/pricetag-metering/internal/storage"
 	"golang.org/x/oauth2"
 )
 
@@ -66,6 +67,7 @@ type oidcClaims struct {
 	RhatUUID              string   `json:"rhatUUID"`
 	Username              string   `json:"preferred_username"`
 	Email                 string   `json:"email"`
+	EmailVerified         any      `json:"email_verified"`
 	GivenName             string   `json:"given_name"`
 	FamilyName            string   `json:"family_name"`
 	Groups                []string `json:"groups"`
@@ -351,6 +353,11 @@ func (h *AuthHandler) HandleOIDCCallback(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
+	if err := h.deriveOIDCIdentity(&claims); err != nil {
+		slog.Warn("OIDC identity rejected", "error", err)
+		http.Error(w, "SSO identity is missing the configured subject claim", http.StatusUnauthorized)
+		return
+	}
 	if claims.RhatUUID == "" {
 		if h.oidcClaimsDebugEnabled() {
 			h.renderOIDCClaims(w, claims, "/login", "The provider did not return rhatUUID.", rawClaims)
@@ -379,6 +386,12 @@ func (h *AuthHandler) HandleOIDCCallback(w http.ResponseWriter, r *http.Request)
 	// mutable profile attributes; resolving by UUID is what lets a legitimate
 	// IdP email change complete even when neither claim is a current login.
 	user, lookupErr := h.oidcStore.GetPartnerUser(r.Context(), claims.RhatUUID)
+	if errors.Is(lookupErr, storage.ErrPartnerUserNotFound) && h.cfg.OIDC.AutoProvision {
+		user, lookupErr = h.provisionOIDCUser(r.Context(), claims)
+		if lookupErr != nil {
+			slog.Warn("OIDC first-login provisioning refused", "user_id", claims.RhatUUID, "error", lookupErr)
+		}
+	}
 	if lookupErr != nil || !user.Active {
 		// Do not provision, elevate, or authorize a user from claims alone.
 		if h.oidcClaimsDebugEnabled() {
@@ -529,6 +542,9 @@ func mergeOIDCClaims(dst, src *oidcClaims) {
 	}
 	if dst.Email == "" {
 		dst.Email = src.Email
+	}
+	if dst.EmailVerified == nil {
+		dst.EmailVerified = src.EmailVerified
 	}
 	if dst.GivenName == "" {
 		dst.GivenName = src.GivenName
