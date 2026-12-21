@@ -26,6 +26,6 @@ jobs:
           ./kustomize build deploy/base > "$RUNNER_TEMP/rendered/base.yaml"
 
       - name: Run kube-linter
-        uses: stackrox/kube-linter-action@5792edc6a03735d592b13c08201711327a935735 # v1.0.5
+        uses: stackrox/kube-linter-action@87802a2f4e01abebb3ee3c67a3002fea71f6eae5 # v1.0.7
         with:
           directory: ${{ runner.temp }}/rendered
