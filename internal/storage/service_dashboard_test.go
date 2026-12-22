@@ -1,0 +1,97 @@
+package storage
+
+import (
+	"encoding/json"
+	"github.com/google/uuid"
+	"testing"
+)
+
+func TestServiceDashboardReconciliation(t *testing.T) {
+	s, ctx := openTestStore(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := func(q string, args ...any) { t.Helper(); _, err := s.db.ExecContext(ctx, q, args...); must(err) }
+	tenant, err := s.EnsureDefaultTenant(ctx)
+	must(err)
+	exec(`INSERT INTO catalog_models(tenant_id,model_id) VALUES($1,'fixture')`, tenant)
+	exec(`INSERT INTO model_pricing(model,provider,input_cost_per_mtok) VALUES('fixture','fixture',1)`)
+	const owner = "owner@example.org"
+	const admin = "admin@example.org"
+	const manager = "manager@example.org"
+	subjects := map[string]string{}
+	managerID := uuid.NewString()
+	for _, login := range []string{manager, owner, admin} {
+		id := uuid.NewString()
+		tags := map[string]any{"email": login, "first_name": "Test", "last_name": "User", "groups": []string{"team"}, "country": "US"}
+		if login == manager {
+			id = managerID
+		}
+		if login == owner {
+			tags["manager_uuid"] = managerID
+		}
+		_, err = s.CreatePartnerUser(ctx, "test", id, tags)
+		must(err)
+		if login == admin {
+			exec(`UPDATE partner_users SET role='super_admin' WHERE user_id=$1`, id)
+		}
+		subjects[login], err = s.SyncPartnerUserSubject(ctx, tenant, id)
+		must(err)
+		must(s.SetSubjectGrants(ctx, tenant, subjects[login], "test", []string{"fixture"}))
+	}
+	exec(`INSERT INTO usage_events(event_id,username,model,cost_usd,timestamp) VALUES('direct',$1,'fixture',20,now())`, owner)
+	policy, err := s.SaveServicePolicy(ctx, admin, "", ServicePolicyInput{Name: "pool", Groups: []string{"team"}, Models: []string{"fixture"}, MonthlyCents: 10000})
+	must(err)
+	for name, cost := range map[string]int{"CI": 5, "bot": 3, "unused": 0, "group": 4} {
+		var id string
+		if name == "group" {
+			id, err = s.CreateGroupAccount(ctx, admin, uuid.NewString(), GroupAccountInput{Policy: policy, PolicyRevision: 1, Group: "team", Name: name, Purpose: "test", CostCenter: "TEST", Managers: []string{subjects[admin]}, Models: []string{"fixture"}})
+		} else {
+			id, err = s.createPendingPersonalAccount(ctx, tenant, subjects[owner], uuid.NewString(), PersonalSettings{Name: name, Purpose: "test", Models: []string{"fixture"}})
+		}
+		must(err)
+		if cost == 0 {
+			continue
+		}
+		exec(`INSERT INTO service_account_keys(tenant_id,subject_id,operation_id,created_by,key_id,name,state)
+   SELECT tenant_id,subject_id,gen_random_uuid(),created_by,gen_random_uuid(),'fixture','revoked' FROM service_accounts WHERE subject_id=$1`, id)
+		exec(`WITH settled AS (INSERT INTO service_admissions(admission_id,tenant_id,subject_id,key_id,payer_id,payer_login,owner_kind,cost_center,selection_revision,policy_revision,model,input_cost_per_mtok,output_cost_per_mtok,cache_read_cost_per_mtok,cache_write_cost_per_mtok,event_id,settled_at,spent_usd,tokens)
+   SELECT gen_random_uuid(),a.tenant_id,a.subject_id,k.key_id,coalesce(a.policy_id,a.owner_id),coalesce('sa-policy:'||a.tenant_id||':'||a.policy_id,$2),a.owner_kind,a.cost_center,1,1,'fixture',1,0,0,0,$3,now(),$4,1 FROM service_accounts a JOIN service_account_keys k USING(tenant_id,subject_id) WHERE a.subject_id=$1 RETURNING *)
+   INSERT INTO usage_events(event_id,username,model,cost_usd,timestamp) SELECT event_id,payer_login,model,spent_usd,settled_at FROM settled`, id, owner, name, cost)
+	}
+	check := func(login string, count, total int) {
+		t.Helper()
+		raw, err := s.DashboardServiceData(ctx, login, true)
+		must(err)
+		var d struct {
+			Direct   float64
+			Accounts []struct {
+				Manage bool
+				Usage  []struct{ Spend float64 }
+			}
+		}
+		must(json.Unmarshal(raw, &d))
+		sum := d.Direct
+		for _, a := range d.Accounts {
+			if login == manager && a.Manage {
+				t.Fatal("monitor granted management")
+			}
+			for _, u := range a.Usage {
+				sum += u.Spend
+			}
+		}
+		if len(d.Accounts) != count || sum != float64(total) {
+			t.Fatalf("%s: %d accounts, $%v", login, len(d.Accounts), sum)
+		}
+	}
+	check(owner, 3, 28)
+	check(manager, 3, 28)
+	check(admin, 4, 32)
+	exec(`INSERT INTO dashboard_blocked_countries(country,added_by) VALUES('US','test') ON CONFLICT DO NOTHING`)
+	exec(`UPDATE partner_users SET tags=tags||'{"country":"CA"}'::jsonb WHERE user_id=$1`, managerID)
+	check(manager, 0, 0)
+	check(admin, 4, 32)
+}

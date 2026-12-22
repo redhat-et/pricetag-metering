@@ -105,6 +105,7 @@ with sync_playwright() as pw:
         click("Close")
         user=p
         p=login("admin")
+        admin=p
         click("Create policy")
         p.fill("#name",prefix)
         p.fill("#budget","30")
@@ -134,11 +135,40 @@ with sync_playwright() as pw:
         click("Close")
         manage("ci","Usage")
         expect(p.locator("#tabs")).not_to_contain_text("Keys")
+        account=p.locator("#body code").inner_text().removeprefix("sa:")
+        assert p.request.get(origin+"/api/v1/service-accounts/"+account+"/keys").status==403
         click("Close")
+        p=admin
+        policy=p.locator("#policies").get_by_text(prefix,exact=True).locator("../..")
+        policy.get_by_text("Retire",exact=True).click()
+        expect(p.locator("#flash")).to_contain_text("blocked")
+        policy.get_by_text("Edit policy",exact=True).click()
+        p.fill("#budget","50")
+        click("Review")
+        expect(policy).to_contain_text("$30.00 of $50.00")
+        manage("second")
+        click("Edit group")
+        p.fill("#center","DEV-2")
+        click("Review")
+        expect(p.locator("#title")).to_have_text(prefix+"second")
+        click("Disable")
+        expect(p.locator("#body")).to_contain_text("inactive")
+        click("Re-enable")
+        expect(p.locator("#body")).to_contain_text("pending")
+        click("Disable")
+        expect(p.locator("#body")).to_contain_text("inactive")
+        click("Close")
+        policy.get_by_text("Retire",exact=True).click()
+        expect(policy).to_have_count(0)
         p=user
         click("Refresh")
         expect(p.locator("#flash")).to_have_text("Updated.")
         expect(p.locator("#rows")).not_to_contain_text(prefix+"first")
+        for name in ["ci","free"]:
+            manage(name)
+            click("Disable")
+            expect(p.locator("#body")).to_contain_text("inactive")
+            click("Close")
         print("Personal, free subset, cap, policy, shared group budget, manager, report visibility passed")
     except Exception:
         for page in browser.contexts:
