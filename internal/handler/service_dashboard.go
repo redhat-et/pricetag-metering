@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/redhat-et/pricetag-metering/internal/dashboard"
 	"github.com/redhat-et/pricetag-metering/internal/storage"
 )
@@ -46,6 +48,30 @@ func (h *AdminHandler) ServiceDashboard(g *DashboardCountryGate) http.HandlerFun
 			return
 		}
 		writeJSON(w, data)
+	}
+}
+
+func (h *AdminHandler) ServiceUsage(g *DashboardCountryGate) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get(realUserHeader) != "" || g == nil || !g.Visible(r.Context(), r) {
+			http.Error(w, "usage unavailable", 403)
+			return
+		}
+		q := r.URL.Query()
+		start, e1 := time.Parse(time.RFC3339, q.Get("from"))
+		end, e2 := time.Parse(time.RFC3339, q.Get("to"))
+		id := r.PathValue("id")
+		if uuid.Validate(id) != nil || e1 != nil || e2 != nil || !end.After(start) || end.Sub(start) > 366*24*time.Hour {
+			http.Error(w, "invalid account or date range", 400)
+			return
+		}
+		rows, err := h.store.ServiceUsage(r.Context(), caller(r, h.cfg), id, start, end)
+		if err != nil {
+			serviceFailure(w, err)
+			return
+		}
+		writeJSON(w, rows)
 	}
 }
 

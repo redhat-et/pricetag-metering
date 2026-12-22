@@ -85,7 +85,12 @@ def manage(name, label="Manage"):
 def finish():
     click("Done")
     expect(p.locator("#secret")).to_have_count(0)
-    click("Usage")
+    p.locator("#tabs").get_by_role("button", name="Usage", exact=True).click()
+    expect(p.locator("#sheet.wide")).to_be_visible()
+    expect(p.locator("#report")).to_contain_text("Recent activity")
+    p.select_option("#period","7")
+    expect(p.locator("#report")).to_contain_text("Tools")
+    p.select_option("#byModel","paid")
     expect(p.locator("#panel")).to_contain_text("$30")
     click("Close")
 

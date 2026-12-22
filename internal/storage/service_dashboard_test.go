@@ -55,6 +55,11 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		}
 		must(err)
 		if cost == 0 {
+			rows, err := s.ServiceUsage(ctx, owner, id, time.Now().Add(-time.Hour), time.Now())
+			must(err)
+			if len(rows) != 0 {
+				t.Fatal("unexpected usage")
+			}
 			if s.DisablePendingService(ctx, manager, id, 1) == nil {
 				t.Fatal("team monitor disabled account")
 			}
@@ -66,6 +71,20 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		exec(`WITH settled AS (INSERT INTO service_admissions(admission_id,tenant_id,subject_id,key_id,payer_id,payer_login,owner_kind,cost_center,selection_revision,policy_revision,model,input_cost_per_mtok,output_cost_per_mtok,cache_read_cost_per_mtok,cache_write_cost_per_mtok,event_id,settled_at,spent_usd,tokens)
    SELECT gen_random_uuid(),a.tenant_id,a.subject_id,k.key_id,coalesce(a.policy_id,a.owner_id),coalesce('sa-policy:'||a.tenant_id||':'||a.policy_id,$2),a.owner_kind,a.cost_center,1,1,'fixture',1,0,0,0,$3,now(),$4,1 FROM service_accounts a JOIN service_account_keys k USING(tenant_id,subject_id) WHERE a.subject_id=$1 RETURNING *)
    INSERT INTO usage_events(event_id,username,model,cost_usd,timestamp) SELECT event_id,payer_login,model,spent_usd,settled_at FROM settled`, id, owner, name, cost)
+		exec(`UPDATE usage_events SET user_agent='opencode/test',prompt_tokens=1 WHERE event_id=$1`, name)
+		for _, login := range []string{owner, manager, admin} {
+			rows, err := s.ServiceUsage(ctx, login, id, time.Now().Add(-time.Hour), time.Now())
+			if name == "group" && login != admin {
+				if err != ErrServiceOwner {
+					t.Fatal("unassigned group visible")
+				}
+				continue
+			}
+			must(err)
+			if len(rows) != 1 || rows[0]["tool"] != "OpenCode" || rows[0]["input"] != float64(1) || rows[0]["spend"] != float64(cost) || rows[0]["user_agent"] != nil {
+				t.Fatalf("usage: %v", rows)
+			}
+		}
 	}
 	check := func(login string, count, total int) {
 		t.Helper()

@@ -21,7 +21,11 @@ func (s *Store) DashboardServiceData(ctx context.Context, login string, visible 
 		return nil, err
 	}
 	var data json.RawMessage
-	err = s.db.QueryRowContext(ctx, `WITH viewer AS (
+	err = s.db.QueryRowContext(ctx, serviceScopeSQL+serviceOverviewSQL, tenant, actor, pq.Array(scope), login, visible, start, start.AddDate(0, 1, 0), manager).Scan(&data)
+	return data, err
+}
+
+const serviceScopeSQL = `WITH viewer AS (
  SELECT p.subject_id,u.role IN ('admin','super_admin') AS admin,u.role='super_admin' AS unrestricted,u.tags,
  $5::boolean AND (u.role='super_admin' OR NOT EXISTS (SELECT FROM dashboard_blocked_countries WHERE country=upper(trim(u.tags->>'country')))) AS usage
  FROM policy_subjects p JOIN partner_users u ON u.user_id::text=p.external_id
@@ -45,7 +49,9 @@ func (s *Store) DashboardServiceData(ctx context.Context, login string, visible 
  LEFT JOIN people h ON h.subject_id=a.owner_id
  LEFT JOIN service_account_policies q ON q.tenant_id=$1 AND q.policy_id=a.policy_id
  CROSS JOIN viewer v WHERE a.tenant_id=$1
-), usage_by_model AS (
+)`
+
+const serviceOverviewSQL = `, usage_by_model AS (
  SELECT d.subject_id,d.model,date_trunc('day',d.settled_at AT TIME ZONE 'UTC') AS day,
  CASE WHEN a.manage AND d.owner_kind='group' THEN d.payer_id END AS policy_id,
  CASE WHEN a.manage THEN d.cost_center END AS cost_center,
@@ -75,8 +81,73 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
  'models',ARRAY(SELECT model_id FROM service_account_models WHERE tenant_id=$1 AND subject_id=a.subject_id ORDER BY model_id),
  'usage',CASE WHEN a.usage THEN coalesce((SELECT json_agg(u ORDER BY u.day DESC,u.model) FROM usage_by_model u WHERE u.subject_id=a.subject_id),'[]'::json) END,
  'activity',CASE WHEN a.manage THEN (SELECT json_agg(x) FROM (SELECT action,created_at FROM org_audit WHERE target=a.subject_id::text AND action LIKE 'service_account.%' ORDER BY created_at DESC LIMIT 20)x) END
- ) ORDER BY a.created_at DESC) FROM accounts a WHERE a.manage OR a.report)) FROM viewer v`, tenant, actor, pq.Array(scope), login, visible, start, start.AddDate(0, 1, 0), manager).Scan(&data)
-	return data, err
+ ) ORDER BY a.created_at DESC) FROM accounts a WHERE a.manage OR a.report)) FROM viewer v`
+
+// ServiceUsage keeps the most recent requests per filter combination distinct
+// and folds older ones into daily totals. Never expose raw user agents.
+func (s *Store) ServiceUsage(ctx context.Context, login, id string, start, end time.Time) ([]map[string]any, error) {
+	tenant, actor, err := s.personalOwner(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	scope, _, err := s.PartnerManagerScope(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, serviceScopeSQL+`, allowed AS (
+ SELECT subject_id,manage FROM accounts WHERE subject_id=$4 AND usage AND (manage OR report)
+), events AS (
+ SELECT d.settled_at,d.model,d.tokens,d.spent_usd,e.user_agent,coalesce(nullif(e.provider,''),p.provider) AS provider,e.status_code,
+ (`+hostedProviderCond+`) AS hosted,
+ e.prompt_tokens,e.completion_tokens,e.cached_input_tokens,e.cache_creation_tokens,e.reasoning_tokens,
+ CASE WHEN a.manage THEN d.cost_center END AS center,
+ CASE WHEN a.manage AND d.owner_kind='group' THEN d.payer_id END AS policy,
+ row_number() OVER (PARTITION BY d.model,e.user_agent ORDER BY d.settled_at DESC,d.event_id) AS pos
+ FROM allowed a JOIN service_admissions d USING(subject_id)
+ LEFT JOIN usage_events e ON e.event_id=d.event_id
+ LEFT JOIN model_pricing p ON p.model=d.model
+ WHERE d.tenant_id=$1 AND d.settled_at>=$6 AND d.settled_at<$7
+), buckets AS (
+ SELECT model,provider,user_agent,center,policy,CASE WHEN pos<=30 THEN pos END AS recent,
+ (settled_at AT TIME ZONE 'UTC')::date AS day,max(settled_at) AS at,max(status_code) AS status,bool_or(hosted) AS hosted,
+ count(*) AS requests,sum(tokens) AS tokens,sum(spent_usd) AS spend,
+ coalesce(sum(prompt_tokens),0) AS input,coalesce(sum(completion_tokens),0) AS output,
+ coalesce(sum(cached_input_tokens),0) AS cached,coalesce(sum(cache_creation_tokens),0) AS written,
+ coalesce(sum(reasoning_tokens),0) AS reasoning
+ FROM events GROUP BY 1,2,3,4,5,6,7
+)
+SELECT coalesce(b.user_agent,''),to_jsonb(b)-'user_agent' FROM allowed LEFT JOIN buckets b ON true ORDER BY b.at DESC`,
+		tenant, actor, pq.Array(scope), id, true, start, end)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]map[string]any, 0)
+	allowed := false
+	for rows.Next() {
+		var agent string
+		var data []byte
+		if err := rows.Scan(&agent, &data); err != nil {
+			return nil, err
+		}
+		allowed = true
+		if data == nil {
+			continue
+		}
+		var row map[string]any
+		if err := json.Unmarshal(data, &row); err != nil {
+			return nil, err
+		}
+		row["tool"] = dashboardTool(agent)
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrServiceOwner
+	}
+	return out, nil
 }
 
 // DisablePendingService cannot transition a previously keyed identity. Lock
