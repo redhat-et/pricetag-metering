@@ -237,6 +237,14 @@ func TestCreateAPIKeyPreservesMetadataReturnedByMaaS(t *testing.T) {
 	}
 }
 
+func TestReservedServiceKeyNotIssued(t *testing.T) {
+	for _, name := range []string{"sa:ci", " SA:ci ", "sa:"} {
+		if _, err := new(Client).CreateAPIKey(t.Context(), name, "group", "fixture"); err == nil {
+			t.Fatal("minted a key through the human path")
+		}
+	}
+}
+
 func TestCreateUserAPIKeyRejectsJSONRedirects(t *testing.T) {
 	for _, status := range []int{300, 301, 302, 307, 308} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {

@@ -151,6 +151,10 @@ func (h *AuthHandler) verify(data []byte, sig string) bool {
 }
 
 func (h *AuthHandler) setCookie(w http.ResponseWriter, username string, groups []string, as, method string) bool {
+	if storage.IsServiceLogin(username) || storage.IsServiceLogin(as) {
+		http.Error(w, "human account required", http.StatusForbidden)
+		return false
+	}
 	payload := sessionPayload{
 		Username: username,
 		Groups:   groups,
@@ -221,7 +225,7 @@ func (h *AuthHandler) readCookie(r *http.Request) *sessionPayload {
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return nil
 	}
-	if time.Now().Unix() > payload.Exp {
+	if time.Now().Unix() > payload.Exp || storage.IsServiceLogin(payload.Username) || storage.IsServiceLogin(payload.As) {
 		return nil
 	}
 	return &payload
@@ -377,7 +381,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		Username string   `json:"username"`
 		Groups   []string `json:"groups"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || !result.Valid || result.Username == "" {
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || !result.Valid || result.Username == "" || storage.IsServiceLogin(result.Username) {
 		http.Redirect(w, r, "/login?error=invalid", http.StatusFound)
 		return
 	}

@@ -138,6 +138,22 @@ func (h *EntitlementsHandler) HandleEntitlement(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Return an explicit denial even in observe/off mode. A callout error
+	// could otherwise be interpreted as fail-open by a human listener.
+	if storage.IsServiceLogin(username) {
+		if h.cfg.ServiceAccountPilot && h.store != nil && r.Header.Get("X-Enmaas-Service-Key-Id") != "" {
+			w.Header().Set("Cache-Control", "no-store")
+			stats, err := h.store.AdmitService(r.Context(), username, r.Header.Get("X-Enmaas-Service-Key-Id"), r.URL.Query().Get("model"))
+			if err == nil {
+				writeJSON(w, stats)
+				return
+			}
+			slog.Error("service admission unavailable", "error", err)
+		}
+		writeJSON(w, storage.UsageStats{DenyReason: storage.PolicyReasonModelNotAllowed})
+		return
+	}
+
 	// Standalone management owns the account directory. Check it before any
 	// quota exemption or model exception, without the spending cache: disabling
 	// an account must also deny keys created through the personal lifecycle API.

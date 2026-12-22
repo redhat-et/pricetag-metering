@@ -46,7 +46,7 @@ func (s *Store) ProvisionLogin(ctx context.Context, actor string, p LoginProvisi
 	// being persisted as a first_name, and reject control characters that
 	// would render as garbage identity labels.
 	p.Name = strings.TrimSpace(p.Name)
-	if !loginSubjectPattern.MatchString(p.Subject) || len(p.Name) > 256 ||
+	if IsServiceLogin(p.Subject) || !loginSubjectPattern.MatchString(p.Subject) || len(p.Name) > 256 ||
 		strings.IndexFunc(p.Name, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return PartnerUser{}, fmt.Errorf("invalid subject or name")
 	}

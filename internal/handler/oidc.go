@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/redhat-et/pricetag-metering/internal/storage"
 	"golang.org/x/oauth2"
 )
 
@@ -373,6 +374,10 @@ func (h *AuthHandler) HandleOIDCCallback(w http.ResponseWriter, r *http.Request)
 	}
 	if h.oidcStore == nil {
 		http.Error(w, "SSO directory is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if storage.IsServiceLogin(username) || storage.IsServiceLogin(claims.Username) {
+		http.Error(w, "human account required", http.StatusForbidden)
 		return
 	}
 	// rhatUUID is the verified identity. Email and preferred_username are

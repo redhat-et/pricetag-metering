@@ -23,6 +23,7 @@ type cloudEvent struct {
 }
 
 type cloudEventData struct {
+	ServiceAdmissionID  string `json:"service_admission_id"`
 	User                string `json:"user"`
 	Group               string `json:"group"`
 	Subscription        string `json:"subscription"`
@@ -135,6 +136,7 @@ func (h *EventsHandler) HandleEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	usageEvent := storage.UsageEvent{
+		ServiceAdmissionID:  event.Data.ServiceAdmissionID,
 		EventID:             event.ID,
 		Timestamp:           ts,
 		Username:            event.Data.User,

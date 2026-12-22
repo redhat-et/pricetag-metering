@@ -139,6 +139,10 @@ type Config struct {
 	// legacy entitlement endpoint: off (legacy behavior), observe (evaluate and
 	// log would-deny, do not block), or enforce (use the new policy).
 	ModelAccessEnforcement string
+	// Empty keeps the pending-only service account API unregistered.
+	ServiceAccountPreviewOrigin string
+	ServiceAccountPilot         bool
+	ServiceAccountPilotUsers    []string
 
 	// DBMaxOpenConns caps open connections in each database pool
 	// (primary and read replica). Raised from the previous hardcoded value
@@ -543,19 +547,22 @@ func Load() Config {
 		// The $600 safety net is on by default. Operators can still use the
 		// environment as a deployment-level kill switch while the policy's
 		// enforced field is the normal super-admin control.
-		QuotaEnforcementEnabled:  envBool("QUOTA_ENFORCEMENT_ENABLED", true),
-		ModelAccessEnforcement:   envDefault("MODEL_ACCESS_ENFORCEMENT", "off"),
-		DBMaxOpenConns:           envInt("DB_MAX_OPEN_CONNS", 50),
-		ManagementAPISecret:      os.Getenv("MANAGEMENT_API_SECRET"),
-		ManagementPublicOrigin:   normalizePublicOrigin(os.Getenv("MANAGEMENT_PUBLIC_ORIGIN")),
-		GatewayModelsFile:        os.Getenv("GATEWAY_MODELS_FILE"),
-		ModelCatalogSource:       strings.TrimSpace(os.Getenv("MODEL_CATALOG_SOURCE")),
-		DBMaxIdleConns:           envInt("DB_MAX_IDLE_CONNS", 10),
-		DBConnMaxLifetimeSeconds: envInt("DB_CONN_MAX_LIFETIME_SECONDS", 14400),
-		EventSource:              envDefault("EVENT_SOURCE", "ai-gateway"),
-		UserHeader:               envDefault("AUTH_USER_HEADER", "X-Forwarded-User"),
-		GroupsHeader:             envDefault("AUTH_GROUPS_HEADER", "X-Forwarded-Groups"),
-		AdminUsers:               envList("ADMIN_USERS"),
+		QuotaEnforcementEnabled:     envBool("QUOTA_ENFORCEMENT_ENABLED", true),
+		ModelAccessEnforcement:      envDefault("MODEL_ACCESS_ENFORCEMENT", "off"),
+		ServiceAccountPreviewOrigin: normalizePublicOrigin(os.Getenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN")),
+		ServiceAccountPilot:         envBool("SERVICE_ACCOUNT_PILOT", false),
+		ServiceAccountPilotUsers:    envList("SERVICE_ACCOUNT_PILOT_USERS"),
+		DBMaxOpenConns:              envInt("DB_MAX_OPEN_CONNS", 50),
+		ManagementAPISecret:         os.Getenv("MANAGEMENT_API_SECRET"),
+		ManagementPublicOrigin:      normalizePublicOrigin(os.Getenv("MANAGEMENT_PUBLIC_ORIGIN")),
+		GatewayModelsFile:           os.Getenv("GATEWAY_MODELS_FILE"),
+		ModelCatalogSource:          strings.TrimSpace(os.Getenv("MODEL_CATALOG_SOURCE")),
+		DBMaxIdleConns:              envInt("DB_MAX_IDLE_CONNS", 10),
+		DBConnMaxLifetimeSeconds:    envInt("DB_CONN_MAX_LIFETIME_SECONDS", 14400),
+		EventSource:                 envDefault("EVENT_SOURCE", "ai-gateway"),
+		UserHeader:                  envDefault("AUTH_USER_HEADER", "X-Forwarded-User"),
+		GroupsHeader:                envDefault("AUTH_GROUPS_HEADER", "X-Forwarded-Groups"),
+		AdminUsers:                  envList("ADMIN_USERS"),
 		// The gateway operators. Set via the SUPERADMIN_USERS deployment
 		// env var (comma/space separated); empty means no one holds the
 		// super-admin surfaces, so the deployment must set it explicitly.
@@ -720,6 +727,18 @@ func (c Config) Validate() error {
 	case "", "off", "observe", "enforce":
 	default:
 		return fmt.Errorf("ONBOARDING_MODE must be off, observe, or enforce, got %q", c.Onboarding.Mode)
+	}
+	if c.ServiceAccountPilot && len(c.ServiceAccountPilotUsers) == 0 {
+		return fmt.Errorf("SERVICE_ACCOUNT_PILOT requires explicit SERVICE_ACCOUNT_PILOT_USERS")
+	}
+	if c.ServiceAccountPilot && (c.ServiceAccountPreviewOrigin == "" || !c.M2MAuthRequired || strings.TrimSpace(c.M2MSharedSecret) == "" || c.ModelAccessEnforcement != "enforce" || c.PartnerUserKeyGroup == "" || !c.QuotaEnforcementEnabled || (c.MonthSpendEnabled && !c.MonthSpendWrites)) {
+		return fmt.Errorf("SERVICE_ACCOUNT_PILOT requires preview origin, M2M authentication, enforced model access and a key group")
+	}
+	if c.ServiceAccountPreviewOrigin != "" {
+		u, err := url.Parse(c.ServiceAccountPreviewOrigin)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Scheme+"://"+u.Host != c.ServiceAccountPreviewOrigin {
+			return fmt.Errorf("SERVICE_ACCOUNT_PREVIEW_ORIGIN must be an HTTPS origin")
+		}
 	}
 	switch strings.ToLower(strings.TrimSpace(c.ModelAccessEnforcement)) {
 	case "", "off", "observe", "enforce":

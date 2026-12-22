@@ -174,6 +174,24 @@ func TestValidateRejectsPaddedManagementAPISecret(t *testing.T) {
 	}
 }
 
+func TestServiceAccountPreviewOrigin(t *testing.T) {
+	t.Setenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN", "")
+	if Load().ServiceAccountPreviewOrigin != "" {
+		t.Fatal("preview enabled by default")
+	}
+	for _, bad := range []string{"null", "http://example.org", "https://example.org/path", "https://example.org?other"} {
+		t.Setenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN", bad)
+		if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "SERVICE_ACCOUNT_PREVIEW_ORIGIN") {
+			t.Fatalf("%s: %v", bad, err)
+		}
+	}
+	t.Setenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN", "https://Dashboard.example.org:443/")
+	c := Load()
+	if c.ServiceAccountPreviewOrigin != "https://dashboard.example.org" || c.Validate() != nil {
+		t.Fatal("invalid preview origin normalization")
+	}
+}
+
 func TestValidateRejectsNonASCIIOriginHost(t *testing.T) {
 	t.Setenv("DEPLOYMENT_MODE", "standalone")
 	t.Setenv("MANAGEMENT_API_SECRET", "operator-test-secret")

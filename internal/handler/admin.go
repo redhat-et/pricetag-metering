@@ -719,6 +719,10 @@ func (h *AdminHandler) createKey(w http.ResponseWriter, r *http.Request) {
 		}
 		body.Group = group
 	}
+	if storage.IsServiceLogin(body.Username) {
+		http.Error(w, "service account key issuance is disabled", http.StatusForbidden)
+		return
+	}
 	if body.Username == "" || body.KeyName == "" {
 		http.Error(w, "username and keyName are required", http.StatusBadRequest)
 		return
