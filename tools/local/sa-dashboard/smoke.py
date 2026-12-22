@@ -24,6 +24,12 @@ def click(label):
     p.get_by_role("button", name=label, exact=True).click()
 
 
+def submit():
+    click("Next")
+    expect(p.locator("#review")).to_be_visible()
+    click("Submit")
+
+
 def select_models():
     p.fill("#search", "mini")
     p.check("#free")
@@ -43,12 +49,20 @@ def create(name, group=False, free=False):
         p.locator("#managers label").filter(has_text="manager-user@example.com").locator("input").check()
         p.select_option("#policy", label=prefix)
     elif not free:
+        p.fill("#cap", "101")
+        expect(p.locator("#capError")).to_contain_text("exceeds")
         p.fill("#cap", "20")
     select_models()
+    expect(p.locator("#cap")).to_be_hidden()
     if not free:
         p.uncheck("#free")
         p.check("[name=model][value=paid]")
-    click("Review")
+    if not group:
+        click("Next")
+        expect(p.locator("#review")).to_contain_text("will use your budget")
+        click("Back")
+        expect(p.locator("#name")).to_have_value(prefix+name)
+    submit()
     expect(p.locator("#title")).to_have_text(prefix+name)
 
 
@@ -81,6 +95,8 @@ with sync_playwright() as pw:
     try:
         p = login("new-user")
         assert not p.locator("#group").is_visible()
+        expect(p.locator("#metrics")).not_to_contain_text("Group SA spend")
+        expect(p.locator("#metrics")).not_to_contain_text("balance")
         create("free", free=True)
         mint()
         test("free",200)
@@ -106,11 +122,11 @@ with sync_playwright() as pw:
         click("Overview")
         click("Edit cap")
         p.fill("#cap","0")
-        click("Review")
+        submit()
         expect(p.locator("#title")).to_have_text(prefix+"ci")
         click("Edit models")
         p.check("#free")
-        click("Review")
+        submit()
         expect(p.locator("#panel")).to_contain_text("Free only")
         click("Close")
         user=p
@@ -131,7 +147,7 @@ with sync_playwright() as pw:
         p.check("[name=groups][value=GE]")
         p.check("[name=model][value=free]")
         p.check("[name=model][value=paid]")
-        click("Review")
+        submit()
         expect(p.locator("#policies")).to_contain_text(prefix)
         for name,code in [("first",200),("second",429)]:
             create(name,group=True)
@@ -142,12 +158,15 @@ with sync_playwright() as pw:
         click("Refresh")
         expect(p.locator("#policies").get_by_text(prefix,exact=True).locator("../..")).to_contain_text("$30.00 of $30.00")
         p=login("manager-user")
+        expect(p.locator("#group")).to_be_hidden()
+        expect(p.locator("#metrics")).to_contain_text("Assigned group accounts")
         with p.expect_download() as download:
             click("Export CSV")
         csv=download.value.path().read_text()
         assert prefix+"ci" in csv and prefix+"admin-personal" not in csv
         manage("first")
-        expect(p.locator("#panel")).to_contain_text("$0.00")
+        expect(p.locator("#panel")).to_contain_text("$30.00 / No SA cap")
+        expect(p.locator("#panel")).not_to_contain_text("Budget headroom")
         mint()
         test("free",200)
         click("Done")
@@ -168,7 +187,7 @@ with sync_playwright() as pw:
         expect(p.locator("#flash")).to_contain_text("blocked")
         policy.get_by_text("Edit policy",exact=True).click()
         p.fill("#budget","50")
-        click("Review")
+        submit()
         expect(policy).to_contain_text("$30.00 of $50.00")
         click("Create policy")
         p.fill("#name",prefix+"-new")
@@ -176,7 +195,7 @@ with sync_playwright() as pw:
         p.check("[name=groups][value=GE]")
         p.check("[name=model][value=free]")
         p.check("[name=model][value=paid]")
-        click("Review")
+        submit()
         new_policy=p.locator("#policies").get_by_text(prefix+"-new",exact=True).locator("../..")
         expect(new_policy).to_be_visible()
         manage("second")
@@ -185,7 +204,7 @@ with sync_playwright() as pw:
         p.select_option("#policy",label=prefix+"-new")
         p.check("[name=model][value=free]")
         p.check("[name=model][value=paid]")
-        click("Review")
+        submit()
         expect(p.locator("#title")).to_have_text(prefix+"second")
         mint("After relink")
         test("paid",200)

@@ -145,6 +145,8 @@ func (h *AdminHandler) PersonalServiceAccounts(gate *DashboardCountryGate) http.
 			http.Error(w, "reload options or check the idempotency key", http.StatusConflict)
 		case errors.Is(err, storage.ErrServiceOwner), errors.Is(err, storage.ErrModelAccessSubjectInactive), errors.Is(err, storage.ErrModelAccessTenantSuspended):
 			http.Error(w, "active personal owner required", http.StatusForbidden)
+		case errors.Is(err, storage.ErrServiceCapLimit):
+			http.Error(w, "Spending cap exceeds the monthly limit. Lower the cap or leave it blank.", http.StatusBadRequest)
 		case errors.Is(err, storage.ErrServiceInvalid):
 			http.Error(w, "invalid service account settings", http.StatusBadRequest)
 		default:

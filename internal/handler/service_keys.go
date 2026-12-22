@@ -18,6 +18,8 @@ func serviceFailure(w http.ResponseWriter, err error) {
 		http.Error(w, "management access required", 403)
 	case errors.Is(err, storage.ErrServiceConflict):
 		http.Error(w, "check service account state before retrying", 409)
+	case errors.Is(err, storage.ErrServiceCapLimit):
+		http.Error(w, "Spending cap exceeds the monthly limit. Lower the cap or leave it blank.", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrServiceInvalid):
 		http.Error(w, "invalid service account settings", 400)
 	default:

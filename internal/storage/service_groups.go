@@ -164,7 +164,10 @@ func (s *Store) SaveGroupAccount(ctx context.Context, login, request, id string,
 	if err != nil {
 		return "", err
 	}
-	if in.CapCents != nil && (*in.CapCents < 0 || *in.CapCents > limit) {
+	if in.CapCents != nil && *in.CapCents > limit {
+		return "", ErrServiceCapLimit
+	}
+	if in.CapCents != nil && *in.CapCents < 0 {
 		return "", ErrServiceInvalid
 	}
 	var res sql.Result

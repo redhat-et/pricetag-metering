@@ -10,8 +10,10 @@ func ServiceNavigation(data []byte, enabled bool) []byte {
 		return data
 	}
 	data = bytes.Replace(data, []byte("</nav>"), []byte(`<a href="/service-accounts">Service accounts</a></nav>`), 1)
-	const createKey = `<button class="btn btn-primary" id="create-btn">`
-	data = bytes.Replace(data, []byte(createKey), []byte(`<a class="btn" href="/service-accounts?create=personal">+ Create service account</a>`+createKey), 1)
+	const createKey = `<button class="btn btn-primary" id="create-btn">+ Create key</button>`
+	data = bytes.Replace(data, []byte(createKey), []byte(`<div style="display:flex;flex-wrap:wrap;gap:10px">
+<button type="button" class="btn" style="color:var(--blu);background:#04121f;box-shadow:inset 0 0 0 1px var(--blu)" onclick="location.href='/service-accounts?create=personal'">+ Create service account</button>
+`+createKey+`</div>`), 1)
 	for _, anchor := range []string{`<div class="kpis">`, `<div class="kpi-row">`} {
 		if bytes.Contains(data, []byte(anchor)) {
 			return bytes.Replace(data, []byte(anchor), []byte(`<a href="/service-accounts" id="service-spend" style="display:none;border:1px solid #303b4e;border-radius:10px;background:#141820;padding:14px 18px;margin:12px 0;color:#98cfff">Service account spend · this month <b></b> →</a>

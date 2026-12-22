@@ -15,6 +15,8 @@ import (
 	"github.com/lib/pq"
 )
 
+var ErrServiceCapLimit = fmt.Errorf("%w: spending cap exceeds monthly limit", ErrServiceInvalid)
+
 type ServiceModelOption struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
@@ -154,7 +156,10 @@ func (options PersonalOptions) validate(revision string, in PersonalSettings) er
 	if options.Revision != revision {
 		return ErrServiceConflict
 	}
-	if in.CapCents != nil && (*in.CapCents < 0 || *in.CapCents > int64(math.Round(options.MonthlyUSD*100))) {
+	if in.CapCents != nil && *in.CapCents > int64(math.Round(options.MonthlyUSD*100)) {
+		return ErrServiceCapLimit
+	}
+	if in.CapCents != nil && *in.CapCents < 0 {
 		return ErrServiceInvalid
 	}
 	allowed := map[string]bool{}
