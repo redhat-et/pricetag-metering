@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -43,14 +44,14 @@ func TestServicePilotLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.SetSubjectGrants(ctx, tenant, subj, "admin", []string{"paid", "free"}); err != nil {
+	if err = s.SetSubjectGrants(ctx, tenant, subj, "admin", []string{"paid", "free", "hosted-unselected"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(`INSERT INTO catalog_models(tenant_id,model_id) VALUES ($1,'paid'),($1,'free')`, tenant); err != nil {
+	if _, err = db.Exec(`INSERT INTO catalog_models(tenant_id,model_id) VALUES ($1,'paid'),($1,'free'),($1,'hosted-unselected')`, tenant); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.Exec(`UPDATE quota_policy SET default_monthly_usd=100,enforced=true;
-		INSERT INTO model_pricing(model,provider,input_cost_per_mtok) VALUES ('paid','fixture',30),('free','fixture',0)`); err != nil {
+		INSERT INTO model_pricing(model,provider,input_cost_per_mtok) VALUES ('paid','fixture',30),('free','hosted',0),('hosted-unselected','hosted',0)`); err != nil {
 		t.Fatal(err)
 	}
 	opts, err := s.PersonalServiceOptions(ctx, owner, true)
@@ -140,8 +141,11 @@ func TestServicePilotLocal(t *testing.T) {
 		t.Fatalf("mint compensation did not revoke key: %v", err)
 	}
 	first := mint()
+	wantRemaining := 70.0
 	if binary := os.Getenv("LOCAL_SA_PRAXIS"); binary != "" {
-		testPilotGateway(t, s, cfg, binary, lastKey)
+		testPilotGateway(t, s, cfg, binary, lastKey, uid, owner)
+		// Two paid gateway responses with ten input tokens at $30 per million.
+		wantRemaining -= 0.0006
 	}
 	check(first, "other", false)
 	admission := check(first, "paid", true)
@@ -163,8 +167,8 @@ func TestServicePilotLocal(t *testing.T) {
 	check(second, "paid", false)
 	check(second, "free", true)
 	opts, err = s.PersonalServiceOptions(ctx, owner, true)
-	if err != nil || opts.RemainingUSD == nil || *opts.RemainingUSD != 70 {
-		t.Fatalf("expected one $30 owner charge: %v %+v", err, opts)
+	if err != nil || opts.RemainingUSD == nil || math.Abs(*opts.RemainingUSD-wantRemaining) > 1e-8 {
+		t.Fatalf("expected owner balance %v: %v %+v", wantRemaining, err, opts)
 	}
 	if err = s.EditPersonalService(ctx, owner, id, 1, opts.Revision, storage.PersonalSettings{Models: []string{"free"}, FreeOnly: true}); err != nil {
 		t.Fatal(err)
@@ -242,7 +246,7 @@ func TestServicePilotLocal(t *testing.T) {
 	id = groupOne
 	check(one, "paid", false)
 	opts, err = s.PersonalServiceOptions(ctx, owner, true)
-	if err != nil || *opts.RemainingUSD != 70 {
+	if err != nil || opts.RemainingUSD == nil || math.Abs(*opts.RemainingUSD-wantRemaining) > 1e-8 {
 		t.Fatal("group spend charged manager")
 	}
 	if _, err = db.Exec(`UPDATE partner_users SET tags=tags-'groups',role='user'`); err != nil {
@@ -258,7 +262,7 @@ func TestServicePilotLocal(t *testing.T) {
 	call("POST", "/disable", "", 204)
 }
 
-func testPilotGateway(t *testing.T, s *storage.Store, cfg config.Config, binary, key string) {
+func testPilotGateway(t *testing.T, s *storage.Store, cfg config.Config, binary, key, uid, owner string) {
 	t.Helper()
 	var calls atomic.Int64
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -267,12 +271,21 @@ func testPilotGateway(t *testing.T, s *storage.Store, cfg config.Config, binary,
 			t.Error("client credential reached provider")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"id":"fixture","object":"chat.completion","model":"free","choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`)
+		var input struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			t.Error(err)
+			w.WriteHeader(400)
+			return
+		}
+		fmt.Fprintf(w, `{"id":"fixture","object":"chat.completion","model":%q,"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`, input.Model)
 	}))
 	defer provider.Close()
 	cfg.M2MAuthRequired = true
 	cfg.M2MSharedSecret = uuid.NewString()
+	cfg.ModelAccessEnforcement = "enforce"
+	cfg.ModelPolicyAPISecrets = []string{uuid.NewString()}
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/model-policies/users/", RequirePartnerAPIAuthAny(cfg.ModelPolicyAPISecrets, NewUserModelPolicyHandler(s).HandleUserModelPolicy))
 	mux.HandleFunc("/api/v1/customers/", RequireM2MAuth(cfg, NewEntitlementsHandler(s, cfg).HandleEntitlement))
 	settled := make(chan int, 1)
 	mux.HandleFunc("/api/v1/events", RequireM2MAuth(cfg, func(w http.ResponseWriter, r *http.Request) {
@@ -374,20 +387,62 @@ filter_chains:
 		if resp.StatusCode != want {
 			t.Fatalf("gateway model %s: got %d want %d", model, resp.StatusCode, want)
 		}
-	}
-	post("unselected", 403)
-	post("free", 200)
-	select {
-	case status := <-settled:
-		if status != 204 {
-			t.Fatalf("gateway settlement status %d", status)
+		if want == 200 {
+			select {
+			case status := <-settled:
+				if status != 204 {
+					t.Fatalf("gateway settlement status %d", status)
+				}
+			case <-time.After(8 * time.Second):
+				t.Fatal("no gateway event")
+			}
 		}
-	case <-time.After(8 * time.Second):
-		t.Fatal("no gateway event")
+		t.Logf("existing personal key: %s HTTP %d", model, resp.StatusCode)
 	}
+	policy := func(method, body string) {
+		t.Helper()
+		req, err := http.NewRequest(method, meter.URL+"/api/v1/model-policies/users/"+uid+"/allowlist", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+cfg.ModelPolicyAPISecrets[0])
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("AIBH %s: %d", method, resp.StatusCode)
+		}
+		t.Logf("AIBH %s %s", method, body)
+	}
+	// Keep the gateway and the key warm across all owner policy changes.
+	post("paid", 200)
+	post("free", 200)
+	post("hosted-unselected", 403)
+	policy("PUT", `{"models":["free","hosted-unselected"]}`)
+	post("paid", 403)
+	post("free", 200)
+	post("hosted-unselected", 403)
+	opts, err := s.PersonalServiceOptions(t.Context(), owner, false)
+	if err != nil || len(opts.Models) != 2 {
+		t.Fatalf("hosted options: %v %+v", err, opts.Models)
+	}
+	for _, m := range opts.Models {
+		if m.ID == "paid" {
+			t.Fatal("restricted model offered to personal account")
+		}
+	}
+	policy("PUT", `{"models":[]}`)
+	post("free", 403)
+	post("paid", 403)
+	policy("DELETE", "")
+	post("paid", 200)
+	post("hosted-unselected", 403)
 	meter.Close()
 	post("free", 503)
-	if calls.Load() != 1 {
+	if calls.Load() != 4 {
 		t.Fatalf("provider calls: %d", calls.Load())
 	}
 }
