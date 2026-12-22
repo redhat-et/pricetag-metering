@@ -192,6 +192,35 @@ func TestServiceAccountPreviewOrigin(t *testing.T) {
 	}
 }
 
+func TestServiceDashboardDevelopmentOrigin(t *testing.T) {
+	c := Load()
+	c.ServiceAccountPilot = false
+	c.ServiceAccountDashboard = true
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "SERVICE_ACCOUNT_DASHBOARD") {
+		t.Fatalf("dashboard without pilot: %v", err)
+	}
+	c.ServiceAccountDashboard = false
+	c.ServiceAccountPreviewOrigin = "http://127.0.0.1:18880"
+	c.OIDC.Enabled = true
+	c.OIDC.DevelopmentMode = true
+	c.SessionCookieSecure = false
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*Config){
+		func(x *Config) { x.OIDC.Enabled = false },
+		func(x *Config) { x.OIDC.DevelopmentMode = false },
+		func(x *Config) { x.SessionCookieSecure = true },
+		func(x *Config) { x.ServiceAccountPreviewOrigin = "http://dashboard.example.org" },
+	} {
+		x := c
+		change(&x)
+		if err := x.Validate(); err == nil || !strings.Contains(err.Error(), "SERVICE_ACCOUNT_PREVIEW_ORIGIN") {
+			t.Fatalf("unexpected HTTP origin validation: %v", err)
+		}
+	}
+}
+
 func TestValidateRejectsNonASCIIOriginHost(t *testing.T) {
 	t.Setenv("DEPLOYMENT_MODE", "standalone")
 	t.Setenv("MANAGEMENT_API_SECRET", "operator-test-secret")
