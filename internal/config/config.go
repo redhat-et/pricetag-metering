@@ -188,6 +188,9 @@ type Config struct {
 	// IdP group claims, which breaks key management and onboarding. Local
 	// demos can opt back in with KEY_LOGIN_ENABLED=true.
 	KeyLoginEnabled bool
+	// When configured, key login is limited to named, active non-admins.
+	KeyLoginUsers    []string
+	keyLoginUsersSet bool
 
 	// DefaultGroup is attributed to callers whose group cannot be
 	// resolved from a header or from the Kubernetes adapter.
@@ -645,7 +648,9 @@ func Load() Config {
 			RequiredGroups:      envListDefault("ACCESS_REQUIRED_GROUPS", []string{"enmaas-users"}),
 			AllowUnknownCountry: envBool("ACCESS_UNKNOWN_COUNTRY_ALLOW", false),
 		},
-		KeyLoginEnabled: envBool("KEY_LOGIN_ENABLED", !oidcEnabled),
+		KeyLoginEnabled:  envBool("KEY_LOGIN_ENABLED", !oidcEnabled),
+		KeyLoginUsers:    envList("KEY_LOGIN_USERS"),
+		keyLoginUsersSet: func() bool { _, ok := os.LookupEnv("KEY_LOGIN_USERS"); return ok }(),
 		OIDC: OIDC{
 			Enabled:               oidcEnabled,
 			ClaimsDebug:           envBool("OIDC_CLAIMS_DEBUG", false),
@@ -695,6 +700,12 @@ func parseDeploymentModeOrRaw(raw string) DeploymentMode {
 // Validate rejects enum-valued settings that Load keeps raw so a typo fails
 // startup instead of silently running the wrong workload.
 func (c Config) Validate() error {
+	if c.keyLoginUsersSet && len(c.KeyLoginUsers) == 0 {
+		return fmt.Errorf("KEY_LOGIN_USERS must name at least one login when set")
+	}
+	if len(c.KeyLoginUsers) > 0 && (!c.SessionCookieSecure || !strings.HasPrefix(c.Welcome.DashboardURL, "https://")) {
+		return fmt.Errorf("KEY_LOGIN_USERS requires secure cookies and an HTTPS WELCOME_DASHBOARD_URL")
+	}
 	if _, err := ParseMeteringMode(string(c.MeteringMode)); err != nil {
 		return err
 	}

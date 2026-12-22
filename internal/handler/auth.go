@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -228,7 +229,23 @@ func (h *AuthHandler) readCookie(r *http.Request) *sessionPayload {
 	if time.Now().Unix() > payload.Exp || storage.IsServiceLogin(payload.Username) || storage.IsServiceLogin(payload.As) {
 		return nil
 	}
+	if payload.Method == "api_key" && !h.allowedKeyLogin(r.Context(), payload.Username) {
+		return nil
+	}
 	return &payload
+}
+
+// The registry authenticates the key. A restricted deployment additionally
+// requires a current directory login, including when resuming a session.
+func (h *AuthHandler) allowedKeyLogin(ctx context.Context, login string) bool {
+	if len(h.cfg.KeyLoginUsers) == 0 {
+		return true
+	}
+	if !h.cfg.KeyLoginEnabled || h.orgStore == nil || !slices.Contains(h.cfg.KeyLoginUsers, login) || isBreakGlassAdminUsername(h.cfg, login) {
+		return false
+	}
+	user, err := h.orgStore.PartnerUserByMaaSUsername(ctx, login)
+	return err == nil && user.Active && !user.KeyRevocationPending && user.Role == storage.PartnerRoleUser
 }
 
 func compressSessionPayload(data []byte) ([]byte, error) {
@@ -274,6 +291,9 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !keyLoginDisabled(h.cfg, h.oidc) {
+			if len(h.cfg.KeyLoginUsers) > 0 {
+				data = bytes.Replace(data, []byte("Sign in with your MaaS API key"), []byte("API key sign-in for designated test accounts only. For regular accounts, use SSO."), 1)
+			}
 			data = bytes.Replace(data, []byte("<!-- KEY_LOGIN -->"), nil, 1)
 			data = bytes.Replace(data, []byte("<!-- /KEY_LOGIN -->"), nil, 1)
 		} else {
@@ -321,6 +341,10 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 
 	// Login changes the browser's identity, so it needs CSRF protection even
 	// before a session exists. Keep legacy deployments unchanged.
+	if len(h.cfg.KeyLoginUsers) > 0 && (h.cfg.Welcome.DashboardURL == "" || r.Header.Get("Origin") != strings.TrimSuffix(h.cfg.Welcome.DashboardURL, "/") || r.Header.Get("Sec-Fetch-Site") == "cross-site") {
+		http.Error(w, "same-origin request required", http.StatusForbidden)
+		return
+	}
 	if h.cfg.StandaloneManagement() && (h.cfg.ManagementPublicOrigin == "" ||
 		r.Header.Get("Origin") != h.cfg.ManagementPublicOrigin || r.Header.Get("Sec-Fetch-Site") == "cross-site") {
 		http.Error(w, "same-origin request required", http.StatusForbidden)
@@ -381,7 +405,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		Username string   `json:"username"`
 		Groups   []string `json:"groups"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || !result.Valid || result.Username == "" || storage.IsServiceLogin(result.Username) {
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || !result.Valid || result.Username == "" || storage.IsServiceLogin(result.Username) || !h.allowedKeyLogin(r.Context(), result.Username) {
 		http.Redirect(w, r, "/login?error=invalid", http.StatusFound)
 		return
 	}
