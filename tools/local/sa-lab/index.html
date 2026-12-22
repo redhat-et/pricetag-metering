@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service accounts · EnMaaS dev</title>
+<style>
+body{font:16px/1.5 system-ui;background:#f4f6fa;color:#162338;margin:3% auto;padding:0 18px;max-width:960px}
+h1,h2,p{margin:.4em 0}h2{font-size:19px}section,article{background:white;border:1px solid #d6dee9;border-radius:12px;padding:18px;margin:14px 0}
+button,input,select{font:inherit;padding:7px 11px;border:1px solid #abbacc;border-radius:6px;max-width:100%;box-sizing:border-box}
+button{background:#165baa;color:white;border-color:transparent;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#103f76}
+button.danger{background:white;color:#a01f23;border-color:#daa}label{display:inline-block;margin:5px 12px 5px 0}
+small{color:#51637a}output{display:block;position:sticky;top:0;background:#142842;color:white;padding:12px;border-radius:6px;z-index:1}
+article{overflow-wrap:anywhere}strong{color:#145aa4}input[type=number]{width:120px}
+</style>
+<strong>EnMaaS / Isolated dev</strong><h1>Service accounts</h1>
+<p>Choose a test identity. Each personal owner starts with $100. Group accounts share their policy budget. The provider simulates a $30 paid call or a free call. No real charges.</p>
+<form method="post"><button formaction="/persona/user">User</button><button formaction="/persona/admin">Admin</button><button formaction="/persona/manager">Manager</button> <b id="who"></b></form>
+<output id="result" aria-live="polite">Choose a role to start.</output>
+<main hidden>
+<section id="policies" hidden><h2>Group policies · team</h2>
+<form id="policy"><label>Name <input name="name" required placeholder="Build team"></label><label>Budget ($) <input type="number" name="budget" min="0" step=".01" required value="100"></label>
+<label>Token limit <input type="number" name="tokens" min="1" placeholder="Optional"></label>
+<div class="models"></div><button>Create policy</button></form><div id="balances"></div></section>
+<section><h2>Create service account</h2>
+<form id="account"><label>Owner <select id="kind"><option value="personal">Personal</option><option value="group">Group · team</option></select></label>
+<label>Name <input required name="name" placeholder="CI"></label><label>Purpose <input required name="purpose" placeholder="Test builds"></label>
+<div hidden id="group"><label>Policy <select id="link"></select></label><label>Cost center <input name="center" value="DEV"></label>Manager: manager@example.invalid</div>
+<div class="models"></div><label>Monthly cap ($) <input type="number" name="cap" min="0" step=".01" placeholder="Optional"></label>
+<button>Create account</button></form></section>
+<h2>Accounts <button id="refresh">Refresh usage</button></h2>
+<small>Mint a key to activate an account. Keys stay in this tab’s memory until you reload or switch roles. You can revoke old keys by ID. Refresh after calls to see asynchronous settlement.</small>
+<div id="list"></div></main>
+<script>
+const $=id=>document.getElementById(id), base='/api/v1/service-accounts', keys=new Map()
+let state,options
+const say=s=>$('result').textContent=s
+const fail=e=>say(e.message)
+async function api(path,body,method=body?'POST':'GET'){
+ const r=await fetch(path,{method,redirect:'manual',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:body?JSON.stringify(body):undefined})
+ if(!r.status)throw Error('Choose a role to start.')
+ if(!r.ok)throw Error(`${r.status} · ${await r.text()}`)
+ return r.status===204?null:r.json()
+}
+function fieldset(box){
+ const make=(name,value,text)=>{let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.name=name;c.value=value;l.append(c,' '+text);box.append(l);return c}
+ const free=make('free','yes','Free only')
+ const models=options.models.filter(m=>m.price_class!=='unavailable').map(m=>[make('models',m.id,m.id+' ('+m.price_class+')'),m.price_class])
+ free.onchange=()=>{for(const [c,price] of models){c.disabled=free.checked&&price!=='free';if(free.checked)c.checked=!c.disabled}}
+}
+function submit(id,fn){$(id).onsubmit=async e=>{
+ e.preventDefault();let f=new FormData(e.target),b=e.submitter;b.disabled=true
+ try{if(!f.has('models'))throw Error('Choose at least one model.')
+ await fn(f,{models:f.getAll('models'),free_only:f.has('free')});await load();say('Created. Review the details below.')}
+ catch(err){fail(err)}finally{b.disabled=false}
+}}
+submit('policy',(f,item)=>api('/api/v1/admin/service-account-policies',{...item,name:f.get('name'),groups:['team'],monthly_usd:+f.get('budget'),monthly_tokens:+f.get('tokens')}))
+submit('account',(f,item)=>{
+ let body={...item,owner_type:$('kind').value,display_name:f.get('name'),purpose:f.get('purpose'),monthly_cap_usd:f.get('cap')===''?null:+f.get('cap')}
+ if(body.owner_type==='personal')body.options_revision=options.options_revision
+ else{let p=state.policies?.find(p=>p.id===$('link').value);if(!p)throw Error('Create a policy first.')
+ Object.assign(body,{group:'team',manager_subject_ids:[state.manager],sa_policy_id:p.id,policy_revision:p.revision,cost_center:f.get('center')})}
+ return api(base,body)
+})
+$('kind').onchange=()=>$('group').hidden=$('kind').value!=='group'
+function button(box,label,fn,danger=false){
+ const b=document.createElement('button');b.textContent=label;if(danger)b.className='danger'
+ b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){fail(e)}finally{b.disabled=false}};box.append(b)
+}
+async function card(a){
+ const box=document.createElement('article'),path=base+'/'+a.id
+ const title=document.createElement('b');title.textContent=a.name+' · '+(a.policy||'Personal')+' · '+a.status
+ const info=document.createElement('p');info.textContent=`${a.models.join(', ')} · $${a.spent} spent · ${a.tokens} tokens · cap ${a.cap==null?'none':'$'+a.cap}`
+ box.append(title,info)
+ if(a.status==='inactive')return box
+ button(box,'Mint key',async()=>{let k=await api(path+'/keys',{name:'dev-'+Date.now()});keys.set(k.id,k.key);await load();say('Key issued. Choose a model to send a test call.')})
+ button(box,'Disable',async()=>{if(confirm('Disable this account and revoke its keys?')){await api(path+'/disable',{});await load();say('Disabled.')}},true)
+ for(const k of await api(path+'/keys')){
+  if(k.state!=='active')continue
+  let row=document.createElement('div');row.append(k.id.slice(0,8)+'  ')
+  if(keys.has(k.id))for(const m of options.models)button(row,'Test '+m.id,async()=>{
+   const r=await fetch('/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+keys.get(k.id)},body:JSON.stringify({model:m.id,messages:[{role:'user',content:'fixture'}]})})
+   say(`${a.name} / ${m.id} · HTTP ${r.status} · ${r.ok?'allowed':r.status===403||r.status===429?'denied':'request failed'}`)
+  })
+  button(row,'Revoke',async()=>{await api(path+'/keys/'+k.id,null,'DELETE');keys.delete(k.id);await load();say('Revoked.')},true);box.append(row)
+ }
+ return box
+}
+async function load(){
+ state=await api('/lab');options=await api(base+'/options')
+ $('who').textContent=state.login
+ const admin=state.login==='admin@example.invalid'
+ $('policies').hidden=!admin;$('kind').options[1].disabled=!admin
+ for(const box of document.querySelectorAll('.models'))if(!box.children.length)fieldset(box)
+ let prior=$('link').value;$('link').replaceChildren();$('balances').replaceChildren()
+ for(const p of state.policies||[]){$('link').add(new Option(p.name,p.id,false,p.id===prior));let line=document.createElement('div');line.textContent=`${p.name} · $${p.spent} of $${p.budget} spent`;$('balances').append(line)}
+ $('list').replaceChildren(...await Promise.all((state.accounts||[]).map(card)))
+ document.querySelector('main').hidden=false
+}
+$('refresh').onclick=()=>load().then(()=>say('Usage refreshed.')).catch(fail)
+load().then(()=>say('Ready.')).catch(fail)
+</script></html>

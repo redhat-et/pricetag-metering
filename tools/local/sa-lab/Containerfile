@@ -1,0 +1,8 @@
+FROM golang:1.26-alpine AS builder
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /lab ./tools/local/sa-lab
+FROM scratch
+COPY --from=builder /lab /lab
+USER 1001
+ENTRYPOINT ["/lab"]
