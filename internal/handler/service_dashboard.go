@@ -75,6 +75,45 @@ func (h *AdminHandler) ServiceUsage(g *DashboardCountryGate) http.HandlerFunc {
 	}
 }
 
+func (h *AdminHandler) MyServiceInventory(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Header.Get(realUserHeader) != "" {
+		http.Error(w, "personal session required", 403)
+		return
+	}
+	data, err := h.store.MyServiceInventory(r.Context(), caller(r, h.cfg))
+	if err != nil {
+		serviceFailure(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"inventory": data, "setup": h.cfg.ServiceAccountSetupOnly, "pilot": h.cfg.ServiceAccountPilot})
+}
+
+func (h *AdminHandler) MyActorUsage(g *DashboardCountryGate) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get(realUserHeader) != "" || g == nil || !g.Visible(r.Context(), r) {
+			http.Error(w, "usage unavailable", 403)
+			return
+		}
+		q := r.URL.Query()
+		for _, id := range q["sa"] {
+			if uuid.Validate(id) != nil {
+				http.Error(w, "invalid account", 400)
+				return
+			}
+		}
+		start, end := parseTimeWindow(r)
+		me := caller(r, h.cfg)
+		data, err := h.store.MyActorUsage(r.Context(), me, selfScope(r.Context(), h.store, me), q.Get("actor"), q["sa"], start, end)
+		if err != nil {
+			serviceFailure(w, err)
+			return
+		}
+		writeJSON(w, data)
+	}
+}
+
 type serviceChange struct {
 	Revision int64  `json:"revision"`
 	Name     string `json:"display_name"`

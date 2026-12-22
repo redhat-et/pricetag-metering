@@ -150,6 +150,62 @@ SELECT coalesce(b.user_agent,''),to_jsonb(b)-'user_agent' FROM allowed LEFT JOIN
 	return out, nil
 }
 
+// MyServiceInventory includes only identities the caller can manage. Team
+// reporting access alone never grants access to a key or its metadata.
+func (s *Store) MyServiceInventory(ctx context.Context, login string) (json.RawMessage, error) {
+	tenant, actor, err := s.personalOwner(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	var data json.RawMessage
+	err = s.db.QueryRowContext(ctx, serviceScopeSQL+`
+ SELECT json_build_object('login',$4::text,'accounts',coalesce(json_agg(json_build_object(
+ 'id',a.subject_id,'name',a.display_name,'kind',a.owner_kind,'status',a.status,
+ 'models',ARRAY(SELECT model_id FROM service_account_models WHERE tenant_id=$1 AND subject_id=a.subject_id ORDER BY model_id),
+ 'keys',coalesce((SELECT json_agg(json_build_object('id',k.key_id,'name',k.name,'status',k.state,
+ 'creationDate',k.created_at,'expirationDate',k.expires_at,'lastUsedAt',k.last_used_at))
+ FROM service_account_keys k WHERE k.tenant_id=$1 AND k.subject_id=a.subject_id),'[]'::json)
+ ) ORDER BY a.display_name,a.subject_id),'[]'::json)) FROM accounts a WHERE a.manage`,
+		tenant, actor, pq.Array([]string{}), login, false).Scan(&data)
+	return data, err
+}
+
+// MyActorUsage reads each payer event once. Only the settled admission
+// identifies the actor; a client cannot supply an owner or a payer login.
+func (s *Store) MyActorUsage(ctx context.Context, login string, logins []string, mode string, ids []string, start, end time.Time) (json.RawMessage, error) {
+	tenant, actor, err := s.personalOwner(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	if mode != "both" && mode != "user" && mode != "sa" || mode != "sa" && len(ids) > 0 {
+		return nil, ErrServiceInvalid
+	}
+	var data json.RawMessage
+	err = s.db.QueryRowContext(ctx, `WITH events AS MATERIALIZED (
+ SELECT e.timestamp,e.model,e.total_tokens,e.prompt_tokens,e.completion_tokens,e.cached_input_tokens,e.cache_creation_tokens,
+ e.user_agent,e.provider,e.status_code,`+costUSDExpr+` AS cost_usd,(`+hostedProviderCond+`) AS hosted,
+ d.subject_id AS sa_id,ps.display_name AS sa_name
+ FROM usage_events e LEFT JOIN model_pricing p ON e.model=p.model
+ LEFT JOIN service_admissions d ON d.event_id=e.event_id
+ LEFT JOIN policy_subjects ps ON ps.tenant_id=d.tenant_id AND ps.subject_id=d.subject_id
+ WHERE e.username=ANY($1::text[]) AND e.timestamp >= $2 AND e.timestamp < $3
+ AND ((d.event_id IS NULL AND $4<>'sa') OR ($4<>'user' AND d.tenant_id=$5 AND d.owner_kind='partner_user'
+ AND d.payer_id=$6 AND (coalesce(cardinality($7::uuid[]),0)=0 OR d.subject_id=ANY($7::uuid[]))))
+), daily AS (
+ SELECT (timestamp AT TIME ZONE 'UTC')::date AS bucket,model AS series,bool_or(hosted) AS hosted,
+ sum(total_tokens) AS total_tokens,sum(cost_usd) AS total_cost_usd,count(*) AS requests
+ FROM events GROUP BY 1,2
+), tools AS (
+ SELECT user_agent,sum(total_tokens) AS total_tokens,sum(cost_usd) AS total_cost_usd,count(*) AS requests
+ FROM events GROUP BY user_agent
+), recent AS (SELECT * FROM events ORDER BY timestamp DESC LIMIT 30)
+SELECT json_build_object('daily',coalesce((SELECT json_agg(daily) FROM daily),'[]'::json),
+'tools',coalesce((SELECT json_agg(tools) FROM tools),'[]'::json),
+'recent',coalesce((SELECT json_agg(recent ORDER BY timestamp DESC) FROM recent),'[]'::json),
+'from',$2::timestamptz,'to',$3::timestamptz)`, pq.Array(logins), start, end, mode, tenant, actor, pq.Array(ids)).Scan(&data)
+	return data, err
+}
+
 // DisablePendingService cannot transition a previously keyed identity. Lock
 // the same subject as BeginServiceMint before inspecting the operation journal.
 func (s *Store) DisablePendingService(ctx context.Context, login, id string, revision int64) error {

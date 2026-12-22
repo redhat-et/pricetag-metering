@@ -46,6 +46,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	exec(`INSERT INTO usage_events(event_id,username,model,cost_usd,timestamp) VALUES('direct',$1,'fixture',20,now())`, owner)
 	policy, err := s.SaveServicePolicy(ctx, admin, "", ServicePolicyInput{Name: "pool", Groups: []string{"team"}, Models: []string{"fixture"}, MonthlyCents: 10000})
 	must(err)
+	ids := map[string]string{}
 	for name, cost := range map[string]int{"CI": 5, "bot": 3, "unused": 0, "group": 4} {
 		var id string
 		if name == "group" {
@@ -54,6 +55,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 			id, err = s.createPendingPersonalAccount(ctx, tenant, subjects[owner], uuid.NewString(), PersonalSettings{Name: name, Purpose: "test", Models: []string{"fixture"}})
 		}
 		must(err)
+		ids[name] = id
 		if cost == 0 {
 			rows, err := s.ServiceUsage(ctx, owner, id, time.Now().Add(-time.Hour), time.Now())
 			must(err)
@@ -84,6 +86,41 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 			if len(rows) != 1 || rows[0]["tool"] != "OpenCode" || rows[0]["input"] != float64(1) || rows[0]["spend"] != float64(cost) || rows[0]["user_agent"] != nil {
 				t.Fatalf("usage: %v", rows)
 			}
+		}
+	}
+	for _, tc := range []struct {
+		mode     string
+		selected []string
+		want     float64
+		count    int
+	}{
+		{"both", nil, 28, 3}, {"user", nil, 20, 1}, {"sa", nil, 8, 2}, {"sa", []string{ids["CI"]}, 5, 1},
+		{"sa", []string{ids["CI"], ids["bot"]}, 8, 2}, {"sa", []string{ids["group"]}, 0, 0},
+	} {
+		data, err := s.MyActorUsage(ctx, owner, []string{owner}, tc.mode, tc.selected, time.Now().Add(-time.Hour), time.Now())
+		must(err)
+		var report struct {
+			Daily []struct {
+				Cost float64 `json:"total_cost_usd"`
+			}
+			Recent []json.RawMessage
+		}
+		must(json.Unmarshal(data, &report))
+		var total float64
+		for _, d := range report.Daily {
+			total += d.Cost
+		}
+		if total != tc.want || len(report.Recent) != tc.count {
+			t.Fatalf("%s: %s", tc.mode, data)
+		}
+	}
+	for login, want := range map[string]int{owner: 3, manager: 0, admin: 1} {
+		data, err := s.MyServiceInventory(ctx, login)
+		must(err)
+		var inventory struct{ Accounts []json.RawMessage }
+		must(json.Unmarshal(data, &inventory))
+		if len(inventory.Accounts) != want {
+			t.Fatalf("%s inventory: %s", login, data)
 		}
 	}
 	check := func(login string, count, total int) {

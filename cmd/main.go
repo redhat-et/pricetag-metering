@@ -540,6 +540,8 @@ func main() {
 				}
 				mux.HandleFunc("GET /service-accounts", ui(adminHandler.ServicePage))
 				mux.HandleFunc("GET /api/v1/service-accounts/dashboard", ui(adminHandler.ServiceDashboard(dashboardGate)))
+				mux.HandleFunc("GET /api/v1/me/service-inventory", ui(adminHandler.MyServiceInventory))
+				mux.HandleFunc("GET /api/v1/me/usage/actors", ui(adminHandler.MyActorUsage(dashboardGate)))
 				mux.HandleFunc("GET /api/v1/service-accounts/{id}/usage", ui(adminHandler.ServiceUsage(dashboardGate)))
 				mux.HandleFunc("PUT /api/v1/service-accounts/{id}/group", ui(adminHandler.UpdateGroup))
 				mux.HandleFunc("PUT /api/v1/service-accounts/{id}/details", ui(adminHandler.UpdateServiceDetails))
