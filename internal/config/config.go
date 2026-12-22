@@ -143,6 +143,7 @@ type Config struct {
 	ServiceAccountPreviewOrigin string
 	ServiceAccountPilot         bool
 	ServiceAccountDashboard     bool
+	ServiceAccountSetupOnly     bool
 	ServiceAccountPilotUsers    []string
 
 	// DBMaxOpenConns caps open connections in each database pool
@@ -553,6 +554,7 @@ func Load() Config {
 		ServiceAccountPreviewOrigin: normalizePublicOrigin(os.Getenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN")),
 		ServiceAccountPilot:         envBool("SERVICE_ACCOUNT_PILOT", false),
 		ServiceAccountDashboard:     envBool("SERVICE_ACCOUNT_DASHBOARD", false),
+		ServiceAccountSetupOnly:     envBool("SERVICE_ACCOUNT_SETUP_ONLY", false),
 		ServiceAccountPilotUsers:    envList("SERVICE_ACCOUNT_PILOT_USERS"),
 		DBMaxOpenConns:              envInt("DB_MAX_OPEN_CONNS", 50),
 		ManagementAPISecret:         os.Getenv("MANAGEMENT_API_SECRET"),
@@ -736,7 +738,10 @@ func (c Config) Validate() error {
 	if c.ServiceAccountPilot && (c.ServiceAccountPreviewOrigin == "" || !c.M2MAuthRequired || strings.TrimSpace(c.M2MSharedSecret) == "" || c.ModelAccessEnforcement != "enforce" || c.PartnerUserKeyGroup == "" || !c.QuotaEnforcementEnabled || (c.MonthSpendEnabled && !c.MonthSpendWrites)) {
 		return fmt.Errorf("SERVICE_ACCOUNT_PILOT requires preview origin, M2M authentication, enforced model access and a key group")
 	}
-	if c.ServiceAccountDashboard && !c.ServiceAccountPilot {
+	if c.ServiceAccountSetupOnly && (!c.ServiceAccountDashboard || c.ServiceAccountPilot || c.ServiceAccountPreviewOrigin == "" || !c.OIDC.Enabled || c.OIDC.DevelopmentMode || !c.SessionCookieSecure || c.ModelAccessEnforcement != "enforce" || !c.QuotaEnforcementEnabled || c.Onboarding.Mode != OnboardingEnforce) {
+		return fmt.Errorf("SERVICE_ACCOUNT_SETUP_ONLY requires a dashboard origin, secure OIDC, enforced onboarding, model and quota checks, and issuance disabled")
+	}
+	if c.ServiceAccountDashboard && !c.ServiceAccountPilot && !c.ServiceAccountSetupOnly {
 		return fmt.Errorf("SERVICE_ACCOUNT_DASHBOARD requires SERVICE_ACCOUNT_PILOT")
 	}
 	if c.ServiceAccountPreviewOrigin != "" {

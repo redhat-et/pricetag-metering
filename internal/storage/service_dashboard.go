@@ -79,6 +79,40 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
 	return data, err
 }
 
+// DisablePendingService cannot transition a previously keyed identity. Lock
+// the same subject as BeginServiceMint before inspecting the operation journal.
+func (s *Store) DisablePendingService(ctx context.Context, login, id string, revision int64) error {
+	m, err := s.ServiceKeyOwner(ctx, login, id)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var status string
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM policy_subjects WHERE tenant_id=$1 AND subject_id=$2 FOR UPDATE`, m.Tenant, id).Scan(&status); err != nil {
+		return err
+	}
+	if status != "pending" {
+		return ErrServiceConflict
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE policy_subjects SET status='inactive',updated_at=now() WHERE tenant_id=$1 AND subject_id=$2
+	AND EXISTS(SELECT FROM service_accounts WHERE tenant_id=$1 AND subject_id=$2 AND revision=$3)
+	AND NOT EXISTS(SELECT FROM service_account_keys WHERE tenant_id=$1 AND subject_id=$2)`, m.Tenant, id, revision)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrServiceConflict
+	}
+	if err = s.auditTx(ctx, tx, m.Actor, "service_account.disabled", id, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) UpdateServiceDetails(ctx context.Context, login, id, name, purpose string, revision int64) error {
 	if strings.TrimSpace(name) == "" || strings.TrimSpace(purpose) == "" || len(name) > 128 || len(purpose) > 1024 {
 		return ErrServiceInvalid

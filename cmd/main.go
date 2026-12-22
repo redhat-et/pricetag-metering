@@ -544,6 +544,9 @@ func main() {
 				mux.HandleFunc("PUT /api/v1/service-accounts/{id}/details", ui(adminHandler.UpdateServiceDetails))
 				mux.HandleFunc("POST /api/v1/service-accounts/{id}/enable", ui(adminHandler.EnableService))
 				mux.HandleFunc("DELETE /api/v1/admin/service-account-policies/{id}", ui(adminHandler.RetireServicePolicy))
+				if cfg.ServiceAccountSetupOnly {
+					mux.HandleFunc("POST /api/v1/service-accounts/{id}/disable", ui(adminHandler.DisablePendingService))
+				}
 			}
 			preview := sessionAuth(onboardedKeys(handler.RequireBrowserOrigin(cfg.ServiceAccountPreviewOrigin,
 				adminHandler.PersonalServiceAccounts(dashboardGate))))

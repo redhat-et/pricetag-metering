@@ -55,6 +55,10 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		}
 		must(err)
 		if cost == 0 {
+			if s.DisablePendingService(ctx, manager, id, 1) == nil {
+				t.Fatal("team monitor disabled account")
+			}
+			must(s.DisablePendingService(ctx, owner, id, 1))
 			continue
 		}
 		exec(`INSERT INTO service_account_keys(tenant_id,subject_id,operation_id,created_by,key_id,name,state)

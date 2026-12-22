@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"net/http"
 	"time"
 
@@ -17,7 +18,11 @@ func (h *AdminHandler) ServicePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-	w.Write(dashboard.ServicePage)
+	page := dashboard.ServicePage
+	if h.cfg.ServiceAccountSetupOnly {
+		page = bytes.Replace(page, []byte(`data-setup-only="false"`), []byte(`data-setup-only="true"`), 1)
+	}
+	w.Write(page)
 }
 
 func (h *AdminHandler) ServiceDashboard(g *DashboardCountryGate) http.HandlerFunc {
@@ -48,6 +53,22 @@ type serviceChange struct {
 	Revision int64  `json:"revision"`
 	Name     string `json:"display_name"`
 	Purpose  string `json:"purpose"`
+}
+
+func (h *AdminHandler) DisablePendingService(w http.ResponseWriter, r *http.Request) {
+	if !h.cfg.ServiceAccountSetupOnly || h.cfg.ServiceAccountPilot || r.Header.Get(realUserHeader) != "" {
+		http.Error(w, "unavailable", 403)
+		return
+	}
+	var in serviceChange
+	if !readPersonalJSON(w, r, &in) {
+		return
+	}
+	if err := h.store.DisablePendingService(r.Context(), caller(r, h.cfg), r.PathValue("id"), in.Revision); err != nil {
+		serviceFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
 }
 
 func (h *AdminHandler) UpdateServiceDetails(w http.ResponseWriter, r *http.Request) {

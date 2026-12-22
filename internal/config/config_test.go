@@ -192,6 +192,31 @@ func TestServiceAccountPreviewOrigin(t *testing.T) {
 	}
 }
 
+func TestServiceSetupOnly(t *testing.T) {
+	c := Load()
+	c.ServiceAccountDashboard, c.ServiceAccountSetupOnly = true, true
+	c.OIDC.Enabled, c.SessionCookieSecure = true, true
+	c.ServiceAccountPreviewOrigin = "https://dashboard.example.org"
+	c.ModelAccessEnforcement, c.Onboarding.Mode = "enforce", OnboardingEnforce
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*Config){
+		func(x *Config) { x.OIDC.Enabled = false },
+		func(x *Config) { x.OIDC.DevelopmentMode = true },
+		func(x *Config) { x.Onboarding.Mode = OnboardingOff },
+		func(x *Config) { x.ServiceAccountPilot = true },
+		func(x *Config) { x.ServiceAccountPreviewOrigin = "" },
+		func(x *Config) { x.ServiceAccountDashboard = false },
+	} {
+		x := c
+		change(&x)
+		if x.Validate() == nil {
+			t.Fatal("unsafe setup configuration accepted")
+		}
+	}
+}
+
 func TestServiceDashboardDevelopmentOrigin(t *testing.T) {
 	c := Load()
 	c.ServiceAccountPilot = false
