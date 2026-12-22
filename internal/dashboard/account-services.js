@@ -48,6 +48,9 @@
   }
   owner.onchange=syncOwner;
   const startCreate=$('create-btn').onclick;
+  // Session bootstrap runs asynchronously. Wait for the first inventory
+  // response before offering a choice between user and service keys.
+  $('create-btn').disabled=true;
   function openCreate(id=''){
     owner.replaceChildren(new Option('User · Me',''));
     for(const a of inventory?.inventory.accounts||[]){
