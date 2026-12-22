@@ -216,7 +216,7 @@ func normalizePartnerUserTags(tags map[string]any) (map[string]any, string, erro
 	}
 	email := clean["email"].(string)
 	parsed, err := mail.ParseAddress(email)
-	if err != nil || parsed.Address != email || !strings.Contains(email, "@") {
+	if err != nil || parsed.Address != email || !strings.Contains(email, "@") || IsServiceLogin(email) {
 		return nil, "", fmt.Errorf("%w: tags.email must be a bare email address", ErrInvalidPartnerUser)
 	}
 	if raw, ok := clean["manager_uuid"]; ok && raw != nil {

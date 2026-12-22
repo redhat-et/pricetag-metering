@@ -126,6 +126,7 @@ func main() {
 	}
 	defer store.Close()
 	store.SetQuotaEnforcement(cfg.QuotaEnforcementEnabled)
+	store.SetServicePilot(cfg.ServiceAccountPilot)
 	store.SetMonthSpendEnabled(cfg.MonthSpendEnabled)
 	store.SetMonthSpendWrites(cfg.MonthSpendWrites)
 	store.SetLiveRollups(cfg.LiveRollupsEnabled)
@@ -532,6 +533,24 @@ func main() {
 			return accessGate.RequireOnboardedAPI(next)
 		}
 		mux.HandleFunc("/api/v1/me/keys", sessionAuth(onboardedKeys(adminHandler.HandleMyKeys)))
+		if cfg.ServiceAccountPreviewOrigin != "" {
+			preview := sessionAuth(onboardedKeys(handler.RequireBrowserOrigin(cfg.ServiceAccountPreviewOrigin,
+				adminHandler.PersonalServiceAccounts(dashboardGate))))
+			mux.HandleFunc("/api/v1/service-accounts", preview)
+			mux.HandleFunc("/api/v1/service-accounts/options", preview)
+			mux.HandleFunc("PUT /api/v1/service-accounts/{id}/models", preview)
+			mux.HandleFunc("PUT /api/v1/service-accounts/{id}/cap", preview)
+			policies := sessionAuth(onboardedKeys(handler.RequireBrowserOrigin(cfg.ServiceAccountPreviewOrigin, adminHandler.HandleServicePolicy)))
+			mux.HandleFunc("POST /api/v1/admin/service-account-policies", policies)
+			mux.HandleFunc("PUT /api/v1/admin/service-account-policies/{id}", policies)
+			if cfg.ServiceAccountPilot {
+				keys := sessionAuth(onboardedKeys(handler.RequireBrowserOrigin(cfg.ServiceAccountPreviewOrigin, adminHandler.HandleServiceKeys)))
+				mux.HandleFunc("GET /api/v1/service-accounts/{id}/keys", keys)
+				mux.HandleFunc("POST /api/v1/service-accounts/{id}/keys", keys)
+				mux.HandleFunc("DELETE /api/v1/service-accounts/{id}/keys/{key}", keys)
+				mux.HandleFunc("POST /api/v1/service-accounts/{id}/disable", keys)
+			}
+		}
 		mux.HandleFunc("/api/v1/me/keys/", sessionAuth(onboardedKeys(adminHandler.HandleMyKeys)))
 		mux.HandleFunc("/me/keys", sessionAuth(onboardedKeys(adminHandler.HandleMyKeys)))
 		mux.HandleFunc("/me/keys/", sessionAuth(onboardedKeys(adminHandler.HandleMyKeys)))

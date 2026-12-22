@@ -1206,6 +1206,9 @@ func (s *Store) AssignModelAccessRoleByFilter(ctx context.Context, tenantID, rol
 
 func (s *Store) EnsureServiceIdentity(ctx context.Context, tenantID, externalID, displayName string) (string, error) {
 	externalID = strings.TrimSpace(externalID)
+	if IsServiceLogin(externalID) {
+		return "", fmt.Errorf("reserved service account namespace")
+	}
 	if externalID == "" {
 		return "", fmt.Errorf("service identity external_id required")
 	}

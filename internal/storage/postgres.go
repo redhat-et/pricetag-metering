@@ -19,6 +19,7 @@ import (
 )
 
 type UsageEvent struct {
+	ServiceAdmissionID  string
 	EventID             string
 	Timestamp           time.Time
 	Username            string
@@ -46,11 +47,12 @@ type UsageEvent struct {
 // consumers. A denial is returned by the gateway as a JSON error body, not by
 // this endpoint.
 type UsageStats struct {
-	HasAccess    bool    `json:"hasAccess"`
-	Balance      float64 `json:"balance"`
-	Usage        float64 `json:"usage"`
-	Overage      float64 `json:"overage"`
-	ModelAllowed bool    `json:"modelAllowed"`
+	ServiceAdmissionID string  `json:"serviceAdmissionId,omitempty"`
+	HasAccess          bool    `json:"hasAccess"`
+	Balance            float64 `json:"balance"`
+	Usage              float64 `json:"usage"`
+	Overage            float64 `json:"overage"`
+	ModelAllowed       bool    `json:"modelAllowed"`
 
 	// Dollar quota (see quota.go). QuotaUSD is the effective monthly limit
 	// including grants; SpendUSD the month-to-date spend on the same basis
@@ -115,6 +117,7 @@ type Store struct {
 	quotaCache        map[string]quotaCacheEntry
 	quotaGen          uint64
 	quotaEnforcement  atomic.Bool
+	servicePilot      atomic.Bool
 	monthSpendEnabled atomic.Bool
 	monthSpendWrites  atomic.Bool
 
@@ -206,6 +209,7 @@ func New(databaseURL string, tokenQuota int64, pool PoolConfig) (*Store, error) 
 	return s, nil
 }
 func (s *Store) SetQuotaEnforcement(enabled bool) { s.quotaEnforcement.Store(enabled) }
+func (s *Store) SetServicePilot(enabled bool)     { s.servicePilot.Store(enabled) }
 
 // SetMonthSpendEnabled switches quota reads to the pre-aggregated monthly
 // spend table. It stays off until that table has been backfilled and verified;
@@ -289,7 +293,7 @@ func (s *Store) UseReadReplica(databaseURL string, pool PoolConfig) error {
 // the deliberate answer to the fallback-rate trap in the PR #18 review:
 // the unpriced-model fallbacks, the mid-stream price-row visibility and
 // the numeric typing all come from ONE definition.
-var insertEventSQL = fmt.Sprintf(`
+const insertEventTemplate = `
 	INSERT INTO usage_events (event_id, timestamp, username, group_name, subscription, provider, model, prompt_tokens, completion_tokens, total_tokens, cached_input_tokens, cache_creation_tokens, reasoning_tokens, source, user_agent, status_code, cost_usd)
 	SELECT e.event_id, e.timestamp, e.username, e.group_name, e.subscription, e.provider, e.model,
 		e.prompt_tokens, e.completion_tokens, e.total_tokens, e.cached_input_tokens, e.cache_creation_tokens, e.reasoning_tokens,
@@ -300,9 +304,12 @@ var insertEventSQL = fmt.Sprintf(`
 		$9::int AS completion_tokens, $10::int AS total_tokens, $11::int AS cached_input_tokens,
 		$12::int AS cache_creation_tokens, $13::int AS reasoning_tokens, $14::text AS source,
 		$15::text AS user_agent, $16::int AS status_code) e
-	LEFT JOIN model_pricing p ON p.model = e.model
+	%s
 	ON CONFLICT DO NOTHING
-	RETURNING cost_usd`, currentPriceUSDExpr)
+	RETURNING cost_usd`
+
+var insertEventSQL = fmt.Sprintf(insertEventTemplate, currentPriceUSDExpr, "LEFT JOIN model_pricing p ON p.model = e.model")
+var serviceInsertEventSQL = fmt.Sprintf(insertEventTemplate, currentPriceUSDExpr, "JOIN service_admissions p ON p.admission_id=$17 AND p.model=e.model")
 
 // upsertMonthSpendSQL maintains the exact month-to-date accumulator in the
 // same transaction as the ledger insert. The caller only executes this after
@@ -338,12 +345,31 @@ func (s *Store) InsertEvent(ctx context.Context, e UsageEvent) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	query := insertEventSQL
+	if IsServiceLogin(e.Username) || e.ServiceAdmissionID != "" {
+		replayed, err := bindServiceEvent(ctx, tx, &e)
+		if err != nil {
+			return err
+		}
+		if replayed {
+			result = "replayed"
+			return nil
+		}
+		query = serviceInsertEventSQL
+	}
 	var costUSD string
-	err = tx.QueryRowContext(ctx, insertEventSQL,
+	args := []any{
 		e.EventID, e.Timestamp, e.Username, e.GroupName, e.Subscription, e.Provider, e.Model,
 		e.PromptTokens, e.CompletionTokens, e.TotalTokens, e.CachedInputTokens, e.CacheCreationTokens, e.ReasoningTokens, e.Source, e.UserAgent, e.StatusCode,
-	).Scan(&costUSD)
+	}
+	if e.ServiceAdmissionID != "" {
+		args = append(args, e.ServiceAdmissionID)
+	}
+	err = tx.QueryRowContext(ctx, query, args...).Scan(&costUSD)
 	if errors.Is(err, sql.ErrNoRows) {
+		if e.ServiceAdmissionID != "" {
+			return fmt.Errorf("conflicting service event")
+		}
 		// A replay of an already accepted CloudEvent is idempotent once the
 		// explicit event_id index has been installed. Do not increment the
 		// hourly rollup a second time.
@@ -353,6 +379,12 @@ func (s *Store) InsertEvent(ctx context.Context, e UsageEvent) error {
 	if err != nil {
 		metrics.UsageEventInsertErrorsTotal.Inc()
 		return err
+	}
+	if e.ServiceAdmissionID != "" {
+		if _, err = tx.ExecContext(ctx, `UPDATE service_admissions SET event_id=$2,settled_at=$3,spent_usd=$4,tokens=$5
+			WHERE admission_id=$1`, e.ServiceAdmissionID, e.EventID, e.Timestamp, costUSD, e.TotalTokens); err != nil {
+			return err
+		}
 	}
 	if s.monthSpendWrites.Load() {
 		if _, err := tx.ExecContext(ctx, upsertMonthSpendSQL,
@@ -373,6 +405,9 @@ func (s *Store) InsertEvent(ctx context.Context, e UsageEvent) error {
 		return err
 	}
 	result = "accepted"
+	if e.ServiceAdmissionID != "" {
+		s.invalidateQuotaCache()
+	}
 	return nil
 }
 
@@ -550,6 +585,9 @@ func (s *Store) GetMonthlyUsageWithModelAllowed(ctx context.Context, username, m
 }
 
 func (s *Store) getMonthlyUsage(ctx context.Context, username, model string, exempt bool, modelAllowed *bool) (UsageStats, error) {
+	if IsServiceLogin(username) {
+		return UsageStats{DenyReason: PolicyReasonModelNotAllowed}, nil
+	}
 	decision, cached, err := s.QuotaDecisionCached(ctx, username, exempt)
 	if err != nil {
 		return UsageStats{}, err
@@ -1828,6 +1866,9 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	if err := s.migrateModelAccess(ctx); err != nil {
+		return err
+	}
+	if err := s.migrateServiceAccounts(ctx); err != nil {
 		return err
 	}
 	tenantID, err := s.EnsureDefaultTenant(ctx)

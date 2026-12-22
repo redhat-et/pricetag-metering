@@ -883,6 +883,12 @@ type quotaCacheEntry struct {
 // cached label stays meaningful without misclassifying token-cap or over-limit-model
 // exceptions.
 func (s *Store) QuotaDecisionCached(ctx context.Context, username string, exempt bool) (QuotaDecision, bool, error) {
+	// During the isolated pilot a sibling SA may have settled on a different
+	// replica. Never reuse a pre-settlement owner decision.
+	if s.servicePilot.Load() {
+		d, err := s.quotaDecision(ctx, username, exempt)
+		return d, false, err
+	}
 	key := username
 	if exempt {
 		key += "|x"

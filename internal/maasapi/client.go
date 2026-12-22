@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/redhat-et/pricetag-metering/internal/identity"
 )
 
 type Client struct {
@@ -45,16 +47,18 @@ type ClientOptions struct {
 }
 
 type APIKeyResponse struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Key            string `json:"key,omitempty"`
-	Username       string `json:"username"`
-	Subscription   string `json:"subscription"`
-	Tenant         string `json:"tenant"`
-	Status         string `json:"status"`
-	CreationDate   string `json:"creationDate,omitempty"`
-	ExpirationDate string `json:"expirationDate,omitempty"`
-	LastUsedAt     string `json:"lastUsedAt,omitempty"`
+	MintExpiresAt  string            `json:"expiresAt,omitempty"`
+	Labels         map[string]string `json:"labels,omitempty"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Key            string            `json:"key,omitempty"`
+	Username       string            `json:"username"`
+	Subscription   string            `json:"subscription"`
+	Tenant         string            `json:"tenant"`
+	Status         string            `json:"status"`
+	CreationDate   string            `json:"creationDate,omitempty"`
+	ExpirationDate string            `json:"expirationDate,omitempty"`
+	LastUsedAt     string            `json:"lastUsedAt,omitempty"`
 }
 
 type SearchResult struct {
@@ -170,6 +174,31 @@ var ErrUnknownCreateOutcome = errors.New("key create outcome unknown")
 
 func (c *Client) CreateUserAPIKey(ctx context.Context, username, group string, req CreateKeyRequest) (*APIKeyResponse, error) {
 	username = strings.TrimSpace(username)
+	if identity.IsServiceLogin(username) {
+		return nil, errors.New("human key issuance requires a human identity")
+	}
+	return c.createKey(ctx, username, group, req)
+}
+
+// Use the same registry and validation endpoint, with server-side audit
+// attribution. Never return a credential from an older, unaware key service.
+func (c *Client) CreateServiceKey(ctx context.Context, login, group, name, actor, operation string) (*APIKeyResponse, error) {
+	if !strings.HasPrefix(login, "sa:") || group == "" || actor == "" || operation == "" {
+		return nil, errors.New("missing service mint identity")
+	}
+	key, err := c.createKey(ctx, login, group, map[string]string{"name": name, "created_by": actor, "key_class": "service_account", "operation_id": operation})
+	if err != nil {
+		return nil, err
+	}
+	if key.Username != login || key.ID == "" || key.Key == "" || key.Labels["enmaas.operation_id"] != operation ||
+		key.Labels["enmaas.created_by"] != actor || key.Labels["enmaas.key_class"] != "service_account" {
+		key.Key = ""
+		return key, ErrUnknownCreateOutcome
+	}
+	return key, nil
+}
+
+func (c *Client) createKey(ctx context.Context, username, group string, req any) (*APIKeyResponse, error) {
 	body, _ := json.Marshal(req)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/api-keys", bytes.NewReader(body))
 	if err != nil {
@@ -274,7 +303,7 @@ func (c *Client) ListUserAPIKeys(ctx context.Context, username, group string) ([
 			return keys, nil
 		}
 	}
-	if c.strictKeyList {
+	if c.strictKeyList || identity.IsServiceLogin(username) {
 		// Refuse rather than return a silently partial list: standalone callers
 		// use this to prove key ownership and pick revocation targets.
 		return nil, fmt.Errorf("maas-api key list exceeded %d keys", 11*pageSize)
