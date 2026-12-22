@@ -50,8 +50,28 @@ with sync_playwright() as pw:
         card.get_by_text("Disable",exact=True).click()
         card.get_by_text("inactive",exact=False).wait_for()
 
+    def exercise(card, model, status):
+        card.get_by_text("Test "+model, exact=True).click()
+        p.locator("#result").get_by_text(f"/ {model} · HTTP {status}").wait_for()
+
     try:
         role("User")
+        p.fill("#account [name=purpose]", "free subset")
+        p.fill("#account [name=name]", prefix+"free")
+        p.check("#account [name=free]")
+        assert p.is_disabled("#account [value=paid]")
+        assert p.is_checked("#account [value=free-mini]")
+        p.uncheck("#account [value=free-mini]")
+        p.locator("#account button").click()
+        free = p.locator("article").filter(has_text=prefix+"free")
+        free.get_by_text("Mint key").click()
+        free.get_by_text("Test free", exact=True).wait_for()
+        if "--gateway" in sys.argv:
+            exercise(free, "free", 200)
+            exercise(free, "free-mini", 403)
+            exercise(free, "paid", 403)
+        disable(free)
+        p.uncheck("#account [name=free]")
         p.fill("#account [name=cap]", "20")
         disable(account("personal"))
         role("Admin")
@@ -61,6 +81,14 @@ with sync_playwright() as pw:
         p.select_option("#kind","group")
         p.select_option("#link",label=prefix)
         group=account("group")
+        create("#account", prefix+"sibling")
+        sibling = p.locator("article").filter(has_text=prefix+"sibling")
+        sibling.get_by_text("Mint key").click()
+        sibling.get_by_text("Test free", exact=True).wait_for()
+        if "--gateway" in sys.argv:
+            exercise(sibling,"paid",429)
+            exercise(sibling,"free",200)
+        disable(sibling)
         role("Manager")
         group.wait_for()
         group.get_by_text("Revoke",exact=True).click()
