@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/google/uuid"
 	"testing"
+	"time"
 )
 
 func TestServiceDashboardReconciliation(t *testing.T) {
@@ -64,7 +65,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	}
 	check := func(login string, count, total int) {
 		t.Helper()
-		raw, err := s.DashboardServiceData(ctx, login, true)
+		raw, err := s.DashboardServiceData(ctx, login, true, time.Date(time.Now().UTC().Year(), time.Now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC))
 		must(err)
 		var d struct {
 			Direct   float64
@@ -90,6 +91,28 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	check(owner, 3, 28)
 	check(manager, 3, 28)
 	check(admin, 4, 32)
+	now := time.Now().UTC()
+	previous := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC)
+	raw, err := s.DashboardServiceData(ctx, owner, true, previous)
+	must(err)
+	var historical struct {
+		Direct   float64
+		Accounts []struct {
+			Current float64 `json:"current_spend"`
+			Usage   []json.RawMessage
+		}
+	}
+	must(json.Unmarshal(raw, &historical))
+	current := 0.0
+	for _, a := range historical.Accounts {
+		current += a.Current
+		if len(a.Usage) > 0 {
+			t.Fatal("current spend leaked into previous period")
+		}
+	}
+	if historical.Direct != 0 || current != 8 {
+		t.Fatalf("historical direct %v, current SA spend %v", historical.Direct, current)
+	}
 	exec(`INSERT INTO dashboard_blocked_countries(country,added_by) VALUES('US','test') ON CONFLICT DO NOTHING`)
 	exec(`UPDATE partner_users SET tags=tags||'{"country":"CA"}'::jsonb WHERE user_id=$1`, managerID)
 	check(manager, 0, 0)

@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"net/http"
+	"time"
+
 	"github.com/redhat-et/pricetag-metering/internal/dashboard"
 	"github.com/redhat-et/pricetag-metering/internal/storage"
-	"net/http"
 )
 
 func (h *AdminHandler) ServicePage(w http.ResponseWriter, r *http.Request) {
@@ -24,7 +26,16 @@ func (h *AdminHandler) ServiceDashboard(g *DashboardCountryGate) http.HandlerFun
 			http.Error(w, "personal session required", 403)
 			return
 		}
-		data, err := h.store.DashboardServiceData(r.Context(), caller(r, h.cfg), g != nil && g.Visible(r.Context(), r))
+		month := r.URL.Query().Get("month")
+		if month == "" {
+			month = time.Now().UTC().Format("2006-01")
+		}
+		start, err := time.Parse("2006-01", month)
+		if err != nil || start.After(time.Now()) || start.Year() < 2000 {
+			http.Error(w, "invalid reporting month", 400)
+			return
+		}
+		data, err := h.store.DashboardServiceData(r.Context(), caller(r, h.cfg), g != nil && g.Visible(r.Context(), r), start)
 		if err != nil {
 			serviceFailure(w, err)
 			return

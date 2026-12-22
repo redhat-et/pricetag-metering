@@ -4,18 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/lib/pq"
 )
 
 // DashboardServiceData resolves membership, authority and report visibility
 // server-side. Monitoring another person's account never grants key access.
-func (s *Store) DashboardServiceData(ctx context.Context, login string, visible bool) (json.RawMessage, error) {
+func (s *Store) DashboardServiceData(ctx context.Context, login string, visible bool, start time.Time) (json.RawMessage, error) {
 	tenant, actor, err := s.personalOwner(ctx, login)
 	if err != nil {
 		return nil, err
 	}
-	scope, _, err := s.PartnerManagerScope(ctx, login)
+	scope, manager, err := s.PartnerManagerScope(ctx, login)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +34,7 @@ func (s *Store) DashboardServiceData(ctx context.Context, login string, visible 
  JOIN partner_user_logins l ON l.user_id=u.user_id AND l.is_current CROSS JOIN viewer v
  WHERE p.tenant_id=$1 AND p.principal_type='partner_user' AND p.status='active' AND u.active AND NOT u.key_revocation_pending
 ), accounts AS (
- SELECT a.*,p.status,p.display_name,coalesce(h.username,o.external_id) AS owner,q.name AS policy,
+ SELECT a.*,p.status,p.display_name,coalesce(h.username,o.external_id) AS owner,q.name AS policy,q.monthly_cents AS pool_cents,
  a.owner_id=v.subject_id AS mine, v.admin, v.usage AND (a.owner_kind='group' OR h.report) AS usage,
  a.owner_id=v.subject_id OR (a.owner_kind='group' AND (v.admin OR
  (o.status='active' AND jsonb_typeof(v.tags->'groups')='array' AND (v.tags->'groups') ? o.external_id
@@ -45,14 +46,17 @@ func (s *Store) DashboardServiceData(ctx context.Context, login string, visible 
  LEFT JOIN service_account_policies q ON q.tenant_id=$1 AND q.policy_id=a.policy_id
  CROSS JOIN viewer v WHERE a.tenant_id=$1
 ), usage_by_model AS (
- SELECT d.subject_id,d.model,date_trunc('day',d.settled_at) AS day,sum(d.spent_usd) AS spend,sum(d.tokens) AS tokens,count(*) AS requests,max(d.settled_at) AS last
+ SELECT d.subject_id,d.model,date_trunc('day',d.settled_at AT TIME ZONE 'UTC') AS day,
+ CASE WHEN a.manage AND d.owner_kind='group' THEN d.payer_id END AS policy_id,
+ CASE WHEN a.manage THEN d.cost_center END AS cost_center,
+ sum(d.spent_usd) AS spend,sum(d.tokens) AS tokens,count(*) AS requests,max(d.settled_at) AS last
  FROM service_admissions d JOIN accounts a USING(subject_id)
- WHERE d.tenant_id=$1 AND a.usage AND (a.manage OR a.report) AND d.settled_at>=date_trunc('month',now())
- GROUP BY 1,2,3
+ WHERE d.tenant_id=$1 AND a.usage AND (a.manage OR a.report) AND d.settled_at>=$6 AND d.settled_at<$7
+ GROUP BY 1,2,3,4,5
 )
-SELECT json_build_object('login',$4::text,'admin',v.admin,'visible',v.usage,
+SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,'visible',v.usage,
 'direct',CASE WHEN v.usage THEN (SELECT coalesce(sum(e.cost_usd),0) FROM usage_events e JOIN partner_user_logins l ON l.username=e.username
- JOIN people h ON h.user_id=l.user_id WHERE h.report AND e.timestamp>=date_trunc('month',now())
+ JOIN people h ON h.user_id=l.user_id WHERE h.report AND e.timestamp>=$6 AND e.timestamp<$7
  AND NOT EXISTS(SELECT FROM service_admissions d WHERE d.event_id=e.event_id)) END,
 'members', CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',h.subject_id,'name',h.username,'groups',h.tags->'groups') ORDER BY h.username)
  FROM people h WHERE jsonb_typeof(h.tags->'groups')='array') END,
@@ -65,11 +69,13 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'visible',v.usage,
 'accounts',(SELECT json_agg(json_build_object('id',a.subject_id,'name',a.display_name,'owner',a.owner,'mine',a.mine,'manage',a.manage,'kind',a.owner_kind,'status',a.status,
  'purpose',CASE WHEN a.manage THEN a.purpose END,'cost_center',CASE WHEN a.manage THEN a.cost_center END,'policy',a.policy,'policy_id',a.policy_id,
  'revision',a.revision,'free_only',a.free_only,'cap',a.monthly_cap_cents/100.0,
+ 'current_spend',CASE WHEN a.usage THEN (SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.subject_id=a.subject_id AND d.settled_at>=date_trunc('month',now())) END,
+ 'pool_remaining',CASE WHEN a.usage AND a.manage AND a.policy_id IS NOT NULL THEN a.pool_cents/100.0-(SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=a.policy_id AND d.settled_at>=date_trunc('month',now())) END,
  'managers',CASE WHEN a.admin THEN ARRAY(SELECT manager_id FROM service_account_managers WHERE subject_id=a.subject_id AND tenant_id=$1) END,
  'models',ARRAY(SELECT model_id FROM service_account_models WHERE tenant_id=$1 AND subject_id=a.subject_id ORDER BY model_id),
  'usage',CASE WHEN a.usage THEN coalesce((SELECT json_agg(u ORDER BY u.day DESC,u.model) FROM usage_by_model u WHERE u.subject_id=a.subject_id),'[]'::json) END,
  'activity',CASE WHEN a.manage THEN (SELECT json_agg(x) FROM (SELECT action,created_at FROM org_audit WHERE target=a.subject_id::text AND action LIKE 'service_account.%' ORDER BY created_at DESC LIMIT 20)x) END
- ) ORDER BY a.created_at DESC) FROM accounts a WHERE a.manage OR a.report)) FROM viewer v`, tenant, actor, pq.Array(scope), login, visible).Scan(&data)
+ ) ORDER BY a.created_at DESC) FROM accounts a WHERE a.manage OR a.report)) FROM viewer v`, tenant, actor, pq.Array(scope), login, visible, start, start.AddDate(0, 1, 0), manager).Scan(&data)
 	return data, err
 }
 
