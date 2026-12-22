@@ -142,6 +142,7 @@ type Config struct {
 	// Empty keeps the pending-only service account API unregistered.
 	ServiceAccountPreviewOrigin string
 	ServiceAccountPilot         bool
+	ServiceAccountDashboard     bool
 	ServiceAccountPilotUsers    []string
 
 	// DBMaxOpenConns caps open connections in each database pool
@@ -551,6 +552,7 @@ func Load() Config {
 		ModelAccessEnforcement:      envDefault("MODEL_ACCESS_ENFORCEMENT", "off"),
 		ServiceAccountPreviewOrigin: normalizePublicOrigin(os.Getenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN")),
 		ServiceAccountPilot:         envBool("SERVICE_ACCOUNT_PILOT", false),
+		ServiceAccountDashboard:     envBool("SERVICE_ACCOUNT_DASHBOARD", false),
 		ServiceAccountPilotUsers:    envList("SERVICE_ACCOUNT_PILOT_USERS"),
 		DBMaxOpenConns:              envInt("DB_MAX_OPEN_CONNS", 50),
 		ManagementAPISecret:         os.Getenv("MANAGEMENT_API_SECRET"),
@@ -734,9 +736,13 @@ func (c Config) Validate() error {
 	if c.ServiceAccountPilot && (c.ServiceAccountPreviewOrigin == "" || !c.M2MAuthRequired || strings.TrimSpace(c.M2MSharedSecret) == "" || c.ModelAccessEnforcement != "enforce" || c.PartnerUserKeyGroup == "" || !c.QuotaEnforcementEnabled || (c.MonthSpendEnabled && !c.MonthSpendWrites)) {
 		return fmt.Errorf("SERVICE_ACCOUNT_PILOT requires preview origin, M2M authentication, enforced model access and a key group")
 	}
+	if c.ServiceAccountDashboard && !c.ServiceAccountPilot {
+		return fmt.Errorf("SERVICE_ACCOUNT_DASHBOARD requires SERVICE_ACCOUNT_PILOT")
+	}
 	if c.ServiceAccountPreviewOrigin != "" {
 		u, err := url.Parse(c.ServiceAccountPreviewOrigin)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Scheme+"://"+u.Host != c.ServiceAccountPreviewOrigin {
+		local := err == nil && c.OIDC.Enabled && c.OIDC.DevelopmentMode && !c.SessionCookieSecure && u.Scheme == "http" && isLoopbackHost(u.Hostname())
+		if err != nil || (u.Scheme != "https" && !local) || u.Hostname() == "" || u.User != nil || u.Scheme+"://"+u.Host != c.ServiceAccountPreviewOrigin {
 			return fmt.Errorf("SERVICE_ACCOUNT_PREVIEW_ORIGIN must be an HTTPS origin")
 		}
 	}

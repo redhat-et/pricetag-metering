@@ -40,6 +40,7 @@ func (h *AccountHandler) ServeAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "page not available", http.StatusInternalServerError)
 		return
 	}
+	data = dashboard.ServiceNavigation(data, h.cfg.ServiceAccountDashboard)
 	gateway := h.cfg.Welcome.GatewayURL
 	if gateway == "" {
 		gateway = welcomeGatewayFallback

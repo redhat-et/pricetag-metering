@@ -1,0 +1,103 @@
+package handler
+
+import (
+	"github.com/redhat-et/pricetag-metering/internal/dashboard"
+	"github.com/redhat-et/pricetag-metering/internal/storage"
+	"net/http"
+)
+
+func (h *AdminHandler) ServicePage(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(realUserHeader) != "" {
+		http.Error(w, "personal session required", 403)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	w.Write(dashboard.ServicePage)
+}
+
+func (h *AdminHandler) ServiceDashboard(g *DashboardCountryGate) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(realUserHeader) != "" {
+			http.Error(w, "personal session required", 403)
+			return
+		}
+		data, err := h.store.DashboardServiceData(r.Context(), caller(r, h.cfg), g != nil && g.Visible(r.Context(), r))
+		if err != nil {
+			serviceFailure(w, err)
+			return
+		}
+		writeJSON(w, data)
+	}
+}
+
+type serviceChange struct {
+	Revision int64  `json:"revision"`
+	Name     string `json:"display_name"`
+	Purpose  string `json:"purpose"`
+}
+
+func (h *AdminHandler) UpdateServiceDetails(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(realUserHeader) != "" {
+		http.Error(w, "personal session required", 403)
+		return
+	}
+	var in serviceChange
+	if !readPersonalJSON(w, r, &in) {
+		return
+	}
+	if err := h.store.UpdateServiceDetails(r.Context(), caller(r, h.cfg), r.PathValue("id"), in.Name, in.Purpose, in.Revision); err != nil {
+		serviceFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (h *AdminHandler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(realUserHeader) != "" {
+		http.Error(w, "personal session required", 403)
+		return
+	}
+	var in struct {
+		personalCreate
+		Version int64 `json:"revision"`
+	}
+	if !readPersonalJSON(w, r, &in) {
+		return
+	}
+	cap, err := personalCap(in.Cap)
+	if err != nil || in.OwnerType != "group" {
+		http.Error(w, "invalid group settings", 400)
+		return
+	}
+	_, err = h.store.SaveGroupAccount(r.Context(), caller(r, h.cfg), "", r.PathValue("id"), in.Version, storage.GroupAccountInput{Policy: in.Policy, Group: in.Group, Name: in.Name, Purpose: in.Purpose, CostCenter: in.CostCenter, Managers: in.Managers, Models: in.Models, PolicyRevision: in.PolicyRevision, CapCents: cap, FreeOnly: in.FreeOnly})
+	if err != nil {
+		serviceFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (h *AdminHandler) EnableService(w http.ResponseWriter, r *http.Request) {
+	h.serviceTransition(w, r, false)
+}
+func (h *AdminHandler) RetireServicePolicy(w http.ResponseWriter, r *http.Request) {
+	h.serviceTransition(w, r, true)
+}
+func (h *AdminHandler) serviceTransition(w http.ResponseWriter, r *http.Request, retire bool) {
+	if r.Header.Get(realUserHeader) != "" {
+		http.Error(w, "personal session required", 403)
+		return
+	}
+	var in serviceChange
+	if !readPersonalJSON(w, r, &in) {
+		return
+	}
+	if err := h.store.ServiceAdminTransition(r.Context(), caller(r, h.cfg), r.PathValue("id"), in.Revision, retire); err != nil {
+		serviceFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}

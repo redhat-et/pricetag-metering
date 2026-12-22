@@ -1,0 +1,143 @@
+package storage
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/lib/pq"
+)
+
+// DashboardServiceData resolves membership, authority and report visibility
+// server-side. Monitoring another person's account never grants key access.
+func (s *Store) DashboardServiceData(ctx context.Context, login string, visible bool) (json.RawMessage, error) {
+	tenant, actor, err := s.personalOwner(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	scope, _, err := s.PartnerManagerScope(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	var data json.RawMessage
+	err = s.db.QueryRowContext(ctx, `WITH viewer AS (
+ SELECT p.subject_id,u.role IN ('admin','super_admin') AS admin,u.role='super_admin' AS unrestricted,u.tags,
+ $5::boolean AND (u.role='super_admin' OR NOT EXISTS (SELECT FROM dashboard_blocked_countries WHERE country=upper(trim(u.tags->>'country')))) AS usage
+ FROM policy_subjects p JOIN partner_users u ON u.user_id::text=p.external_id
+ WHERE p.tenant_id=$1 AND p.subject_id=$2 AND p.principal_type='partner_user' AND p.status='active' AND u.active AND NOT u.key_revocation_pending
+), people AS (
+ SELECT p.subject_id,l.username,u.tags,u.user_id,
+ v.usage AND (v.unrestricted OR NOT EXISTS (SELECT FROM dashboard_blocked_countries WHERE country=upper(trim(u.tags->>'country')))) AND
+ (v.admin OR l.username=ANY($3::text[])) AS report
+ FROM policy_subjects p JOIN partner_users u ON p.external_id=u.user_id::text
+ JOIN partner_user_logins l ON l.user_id=u.user_id AND l.is_current CROSS JOIN viewer v
+ WHERE p.tenant_id=$1 AND p.principal_type='partner_user' AND p.status='active' AND u.active AND NOT u.key_revocation_pending
+), accounts AS (
+ SELECT a.*,p.status,p.display_name,coalesce(h.username,o.external_id) AS owner,q.name AS policy,
+ a.owner_id=v.subject_id AS mine, v.admin, v.usage AND (a.owner_kind='group' OR h.report) AS usage,
+ a.owner_id=v.subject_id OR (a.owner_kind='group' AND (v.admin OR
+ (o.status='active' AND jsonb_typeof(v.tags->'groups')='array' AND (v.tags->'groups') ? o.external_id
+ AND EXISTS(SELECT FROM service_account_managers m WHERE m.tenant_id=$1 AND m.subject_id=a.subject_id AND m.manager_id=$2)))) AS manage,
+ h.report
+ FROM service_accounts a JOIN policy_subjects p USING(tenant_id,subject_id)
+ JOIN policy_subjects o ON o.subject_id=a.owner_id AND o.tenant_id=$1
+ LEFT JOIN people h ON h.subject_id=a.owner_id
+ LEFT JOIN service_account_policies q ON q.tenant_id=$1 AND q.policy_id=a.policy_id
+ CROSS JOIN viewer v WHERE a.tenant_id=$1
+), usage_by_model AS (
+ SELECT d.subject_id,d.model,date_trunc('day',d.settled_at) AS day,sum(d.spent_usd) AS spend,sum(d.tokens) AS tokens,count(*) AS requests,max(d.settled_at) AS last
+ FROM service_admissions d JOIN accounts a USING(subject_id)
+ WHERE d.tenant_id=$1 AND a.usage AND (a.manage OR a.report) AND d.settled_at>=date_trunc('month',now())
+ GROUP BY 1,2,3
+)
+SELECT json_build_object('login',$4::text,'admin',v.admin,'visible',v.usage,
+'direct',CASE WHEN v.usage THEN (SELECT coalesce(sum(e.cost_usd),0) FROM usage_events e JOIN partner_user_logins l ON l.username=e.username
+ JOIN people h ON h.user_id=l.user_id WHERE h.report AND e.timestamp>=date_trunc('month',now())
+ AND NOT EXISTS(SELECT FROM service_admissions d WHERE d.event_id=e.event_id)) END,
+'members', CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',h.subject_id,'name',h.username,'groups',h.tags->'groups') ORDER BY h.username)
+ FROM people h WHERE jsonb_typeof(h.tags->'groups')='array') END,
+'policies',CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',q.policy_id,'name',q.name,'revision',q.revision,'monthly_usd',q.monthly_cents/100.0,'monthly_tokens',q.monthly_tokens,'free_only',q.free_only,
+ 'models',ARRAY(SELECT model_id FROM service_account_policy_models WHERE tenant_id=$1 AND policy_id=q.policy_id),
+ 'groups',ARRAY(SELECT g.external_id FROM service_account_policy_groups pg JOIN policy_subjects g ON pg.group_id=g.subject_id WHERE pg.tenant_id=$1 AND pg.policy_id=q.policy_id AND g.status='active'),
+ 'spent',CASE WHEN v.usage THEN (SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=q.policy_id AND d.settled_at>=date_trunc('month',now())) END,
+ 'tokens',CASE WHEN v.usage THEN (SELECT coalesce(sum(d.tokens),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=q.policy_id AND d.settled_at>=date_trunc('month',now())) END) ORDER BY q.name)
+ FROM service_account_policies q WHERE q.tenant_id=$1 AND q.retired_at IS NULL) END,
+'accounts',(SELECT json_agg(json_build_object('id',a.subject_id,'name',a.display_name,'owner',a.owner,'mine',a.mine,'manage',a.manage,'kind',a.owner_kind,'status',a.status,
+ 'purpose',CASE WHEN a.manage THEN a.purpose END,'cost_center',CASE WHEN a.manage THEN a.cost_center END,'policy',a.policy,'policy_id',a.policy_id,
+ 'revision',a.revision,'free_only',a.free_only,'cap',a.monthly_cap_cents/100.0,
+ 'managers',CASE WHEN a.admin THEN ARRAY(SELECT manager_id FROM service_account_managers WHERE subject_id=a.subject_id AND tenant_id=$1) END,
+ 'models',ARRAY(SELECT model_id FROM service_account_models WHERE tenant_id=$1 AND subject_id=a.subject_id ORDER BY model_id),
+ 'usage',CASE WHEN a.usage THEN coalesce((SELECT json_agg(u ORDER BY u.day DESC,u.model) FROM usage_by_model u WHERE u.subject_id=a.subject_id),'[]'::json) END,
+ 'activity',CASE WHEN a.manage THEN (SELECT json_agg(x) FROM (SELECT action,created_at FROM org_audit WHERE target=a.subject_id::text AND action LIKE 'service_account.%' ORDER BY created_at DESC LIMIT 20)x) END
+ ) ORDER BY a.created_at DESC) FROM accounts a WHERE a.manage OR a.report)) FROM viewer v`, tenant, actor, pq.Array(scope), login, visible).Scan(&data)
+	return data, err
+}
+
+func (s *Store) UpdateServiceDetails(ctx context.Context, login, id, name, purpose string, revision int64) error {
+	if strings.TrimSpace(name) == "" || strings.TrimSpace(purpose) == "" || len(name) > 128 || len(purpose) > 1024 {
+		return ErrServiceInvalid
+	}
+	m, err := s.ServiceKeyOwner(ctx, login, id)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE service_accounts SET purpose=$3,revision=revision+1 WHERE tenant_id=$1 AND subject_id=$2 AND revision=$4`, m.Tenant, id, purpose, revision)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrServiceConflict
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE policy_subjects SET display_name=$3,updated_at=now() WHERE tenant_id=$1 AND subject_id=$2`, m.Tenant, id, name); err != nil {
+		return err
+	}
+	if err = s.auditTx(ctx, tx, m.Actor, "service_account.details", id, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) ServiceAdminTransition(ctx context.Context, login, id string, revision int64, retire bool) error {
+	tenant, actor, err := s.personalOwner(ctx, login)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = serviceAdmin(ctx, tx, tenant, actor); err != nil {
+		return err
+	}
+	action := "service_account.enabled"
+	query := `UPDATE policy_subjects p SET status='pending',updated_at=now() FROM service_accounts a
+ WHERE p.tenant_id=$1 AND p.subject_id=$2 AND p.status='inactive' AND p.subject_id=a.subject_id AND a.revision=$3
+ AND NOT EXISTS(SELECT FROM service_account_keys k WHERE k.subject_id=p.subject_id AND k.state<>'revoked')
+ AND (a.policy_id IS NULL OR EXISTS(SELECT FROM service_account_policies q WHERE q.policy_id=a.policy_id AND q.tenant_id=$1 AND q.retired_at IS NULL))`
+	if retire {
+		action = "service_account.policy_retired"
+		var locked string
+		if err = tx.QueryRowContext(ctx, `SELECT policy_id FROM service_account_policies WHERE tenant_id=$1 AND policy_id=$2 FOR UPDATE`, tenant, id).Scan(&locked); err != nil {
+			return ErrServiceInvalid
+		}
+		query = `UPDATE service_account_policies q SET retired_at=now(),revision=revision+1 WHERE tenant_id=$1 AND policy_id=$2 AND revision=$3 AND retired_at IS NULL
+ AND NOT EXISTS(SELECT FROM service_accounts a JOIN policy_subjects p USING(tenant_id,subject_id) WHERE a.tenant_id=$1 AND a.policy_id=$2 AND p.status<>'inactive')`
+	}
+	res, err := tx.ExecContext(ctx, query, tenant, id, revision)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrServiceConflict
+	}
+	if err = s.auditTx(ctx, tx, actor, action, id, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

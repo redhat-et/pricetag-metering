@@ -122,6 +122,14 @@ func (s *Store) SaveServicePolicy(ctx context.Context, login, id string, in Serv
 }
 
 func (s *Store) CreateGroupAccount(ctx context.Context, login, request string, in GroupAccountInput) (string, error) {
+	return s.SaveGroupAccount(ctx, login, request, "", 0, in)
+}
+
+func (s *Store) SaveGroupAccount(ctx context.Context, login, request, id string, revision int64, in GroupAccountInput) (string, error) {
+	edit := id != ""
+	if edit {
+		request = id
+	}
 	if len(in.Managers) == 0 || len(in.Models) == 0 || strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Purpose) == "" || strings.TrimSpace(in.CostCenter) == "" {
 		return "", ErrServiceInvalid
 	}
@@ -159,19 +167,43 @@ func (s *Store) CreateGroupAccount(ctx context.Context, login, request string, i
 	if in.CapCents != nil && (*in.CapCents < 0 || *in.CapCents > limit) {
 		return "", ErrServiceInvalid
 	}
-	id := uuid.NewString()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO policy_subjects(subject_id,tenant_id,principal_type,external_id,display_name,status,source)
+	var res sql.Result
+	action := "service_account.group_created"
+	if edit {
+		action = "service_account.group_updated"
+		res, err = tx.ExecContext(ctx, `UPDATE service_accounts SET revision=revision+1,policy_id=$4,purpose=$5,cost_center=$6,free_only=$7,monthly_cap_cents=$8
+		WHERE tenant_id=$1 AND subject_id=$2 AND owner_id=$3 AND owner_kind='group' AND revision=$9
+		AND NOT EXISTS(SELECT FROM service_account_keys WHERE subject_id=$2 AND state IN ('minting','uncertain'))`, tenant, id, group, in.Policy, in.Purpose, in.CostCenter, in.FreeOnly, in.CapCents, revision)
+		if err != nil {
+			return "", err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return "", ErrServiceConflict
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE policy_subjects SET display_name=$3,updated_at=now() WHERE tenant_id=$1 AND subject_id=$2`, tenant, id, in.Name); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM service_account_managers WHERE tenant_id=$1 AND subject_id=$2`, tenant, id); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM service_account_models WHERE tenant_id=$1 AND subject_id=$2`, tenant, id); err != nil {
+			return "", err
+		}
+	} else {
+		id = uuid.NewString()
+		if _, err = tx.ExecContext(ctx, `INSERT INTO policy_subjects(subject_id,tenant_id,principal_type,external_id,display_name,status,source)
 		VALUES($1,$2,'service_identity',$3,$4,'pending','service_account')`, id, tenant, "sa:"+id, in.Name); err != nil {
-		return "", err
-	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO service_accounts(tenant_id,subject_id,owner_id,owner_kind,policy_id,purpose,cost_center,free_only,monthly_cap_cents,created_by,request_id,request_fingerprint)
+			return "", err
+		}
+		res, err = tx.ExecContext(ctx, `INSERT INTO service_accounts(tenant_id,subject_id,owner_id,owner_kind,policy_id,purpose,cost_center,free_only,monthly_cap_cents,created_by,request_id,request_fingerprint)
 		VALUES($1,$2,$3,'group',$4,$5,$6,$7,$8,$9,$10,'group') ON CONFLICT DO NOTHING`,
-		tenant, id, group, in.Policy, in.Purpose, in.CostCenter, in.FreeOnly, in.CapCents, actor, request)
-	if err != nil {
-		return "", err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return "", ErrServiceConflict
+			tenant, id, group, in.Policy, in.Purpose, in.CostCenter, in.FreeOnly, in.CapCents, actor, request)
+		if err != nil {
+			return "", err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return "", ErrServiceConflict
+		}
 	}
 	res, err = tx.ExecContext(ctx, `INSERT INTO service_account_managers(tenant_id,subject_id,manager_id)
 		SELECT p.tenant_id,$1,p.subject_id FROM policy_subjects p JOIN partner_users u ON u.user_id::text=p.external_id
@@ -196,7 +228,7 @@ func (s *Store) CreateGroupAccount(ctx context.Context, login, request string, i
 	if n, _ := res.RowsAffected(); int(n) != len(in.Models) {
 		return "", ErrServiceInvalid
 	}
-	if err = s.auditTx(ctx, tx, actor, "service_account.group_created", id, map[string]string{"policy": in.Policy, "group": group, "revision": fmt.Sprint(in.PolicyRevision)}); err != nil {
+	if err = s.auditTx(ctx, tx, actor, action, id, map[string]string{"policy": in.Policy, "group": group, "revision": fmt.Sprint(in.PolicyRevision), "cost_center": in.CostCenter}); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()

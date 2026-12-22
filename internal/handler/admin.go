@@ -230,6 +230,7 @@ func (h *AdminHandler) ServeAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err = dashboard.ForMode(data, h.cfg.StandaloneManagement())
+	data = dashboard.ServiceNavigation(data, h.cfg.ServiceAccountDashboard)
 	if err != nil {
 		http.Error(w, "admin page not available", http.StatusInternalServerError)
 		return

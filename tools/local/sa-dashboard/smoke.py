@@ -1,0 +1,149 @@
+"""Browser regression against the isolated service with the fixture IdP."""
+from uuid import uuid4
+from playwright.sync_api import sync_playwright, expect
+
+origin = "http://127.0.0.1:18880"
+prefix = uuid4().hex[:7]
+
+
+def login(persona):
+    p = browser.new_page()
+    p.set_default_timeout(10000)
+    p.on("dialog", lambda dialog: dialog.accept())
+    p.on("pageerror", lambda e: print("script error:", e.message[:120]))
+    p.on("response", lambda r: print("failed", r.status, r.url.split("?")[0]) if r.status >= 400 and "/v1/chat" not in r.url else None)
+    p.goto(origin + "/login", wait_until="domcontentloaded")
+    p.locator(f'a[href="/oauth/login?persona={persona}"]').click()
+    p.locator('a[href="/service-accounts"]').first.click()
+    expect(p.locator("#personal")).to_be_enabled(timeout=10000)
+    print(persona, "signed in through dashboard")
+    return p
+
+
+def click(label):
+    p.get_by_role("button", name=label, exact=True).click()
+
+
+def select_models():
+    p.fill("#search", "mini")
+    p.check("#free")
+    p.fill("#search", "")
+    assert p.is_checked('[name=model][value=free]')
+    assert p.is_disabled('[name=model][value=paid]')
+    if p.locator('[name=model][value=free-mini]').count():
+        p.uncheck('[name=model][value=free-mini]')
+
+
+def create(name, group=False, free=False):
+    click("Create for group" if group else "Create for myself")
+    p.fill("#name", prefix+name)
+    p.fill("#purpose", "Dashboard smoke")
+    if group:
+        p.fill("#center", "DEV")
+        p.locator("#managers label").filter(has_text="manager-user@example.com").locator("input").check()
+        p.select_option("#policy", label=prefix)
+    elif not free:
+        p.fill("#cap", "20")
+    select_models()
+    if not free:
+        p.uncheck("#free")
+        p.check("[name=model][value=paid]")
+    click("Review")
+    expect(p.locator("#title")).to_have_text(prefix+name)
+
+
+def mint():
+    click("Keys")
+    p.fill("#keyName", "Test")
+    click("Mint key")
+    expect(p.locator("#secret")).to_be_visible()
+
+
+def test(model,code):
+    click("Test "+model)
+    expect(p.locator("#status")).to_contain_text(model+" · HTTP "+str(code))
+
+
+def manage(name, label="Manage"):
+    p.locator("#rows tr").filter(has_text=prefix+name).get_by_role("button", name=label).click()
+
+
+def finish():
+    click("Done")
+    expect(p.locator("#secret")).to_have_count(0)
+    click("Usage")
+    expect(p.locator("#panel")).to_contain_text("$30")
+    click("Close")
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="chrome")
+    try:
+        p = login("new-user")
+        assert not p.locator("#group").is_visible()
+        create("free", free=True)
+        mint()
+        test("free",200)
+        test("free-mini",403)
+        test("paid",403)
+        click("Close")
+        create("ci")
+        mint()
+        test("paid",200)
+        test("free",200)
+        test("paid",429)
+        finish()
+        manage("ci")
+        click("Edit cap")
+        p.fill("#cap","0")
+        click("Review")
+        expect(p.locator("#title")).to_have_text(prefix+"ci")
+        click("Edit models")
+        p.check("#free")
+        click("Review")
+        expect(p.locator("#panel")).to_contain_text("Free only")
+        click("Close")
+        user=p
+        p=login("admin")
+        click("Create policy")
+        p.fill("#name",prefix)
+        p.fill("#budget","30")
+        p.check("[name=groups][value=GE]")
+        p.check("[name=model][value=free]")
+        p.check("[name=model][value=paid]")
+        click("Review")
+        expect(p.locator("#policies")).to_contain_text(prefix)
+        for name,code in [("first",200),("second",429)]:
+            create(name,group=True)
+            mint()
+            test("paid",code)
+            test("free",200)
+            click("Close")
+        click("Refresh")
+        expect(p.locator("#policies").get_by_text(prefix,exact=True).locator("../..")).to_contain_text("$30.00 of $30.00")
+        p=login("manager-user")
+        manage("first")
+        mint()
+        test("free",200)
+        click("Done")
+        p.get_by_role("button",name="Revoke",exact=True).first.click()
+        expect(p.locator("#panel")).to_contain_text("revoked")
+        click("Overview")
+        click("Disable")
+        expect(p.locator("#body")).to_contain_text("inactive")
+        click("Close")
+        manage("ci","Usage")
+        expect(p.locator("#tabs")).not_to_contain_text("Keys")
+        click("Close")
+        p=user
+        click("Refresh")
+        expect(p.locator("#flash")).to_have_text("Updated.")
+        expect(p.locator("#rows")).not_to_contain_text(prefix+"first")
+        print("Personal, free subset, cap, policy, shared group budget, manager, report visibility passed")
+    except Exception:
+        for page in browser.contexts:
+            for tab in page.pages:
+                print(tab.url.split("?")[0],tab.locator("#flash,#status").all_text_contents())
+        raise
+    finally:
+        browser.close()
