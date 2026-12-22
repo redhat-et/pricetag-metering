@@ -181,18 +181,21 @@
     </details>
     <select class="range" id="usage-source" hidden aria-label="Usage data"><option value="actual">Actual usage</option><option value="sample">Sample data</option></select>`);
   const picker=$('sa-picker');
+  function selectionLabel(){
+    picker.querySelector('summary').textContent=selected.size?selected.size+' selected':'All service accounts'
+  }
   function choices(){
     if(!inventory)return;
     const q=$('sa-search').value.trim().toLowerCase();
     const matches=personal(inventory).filter(a=>(a.name+' '+a.id).toLowerCase().includes(q));
-    picker.querySelector('summary').textContent=selected.size?selected.size+' selected':'All service accounts';
+    selectionLabel();
     $('sa-options').innerHTML=matches.map(a=>`<label style="display:block;padding:8px;overflow-wrap:anywhere;cursor:pointer">
       <input type="checkbox" value="${esc(a.id)}" ${selected.has(a.id)?'checked':''}> ${esc(a.name)} · ${esc(a.id.slice(0,8))} ${a.status==='inactive'?'(inactive)':''}</label>`).join('')||'No matching accounts'
   }
   $('sa-search').oninput=choices;
   $('sa-options').onchange=e=>{
     const id=e.target.value;if(e.target.checked)selected.add(id);else selected.delete(id);
-    choices();loadUsage()
+    selectionLabel();loadUsage()
   };
   $('sa-clear').onclick=()=>{selected.clear();$('sa-search').value='';choices();loadUsage()};
   document.addEventListener('click',e=>{if(!e.composedPath().includes(picker))picker.open=false});
@@ -236,7 +239,7 @@
   }
   function sample(d){
     const out={daily:[],recent:[],tools:[]};
-    const accounts=personal(inventory).filter(a=>a.models.length&&(actor!=='sa'||!selected.size||selected.has(a.id)));
+    const accounts=actor==='user'?[]:personal(inventory).filter(a=>a.models.length&&(actor==='both'||!selected.size||selected.has(a.id)));
     if(actor!=='sa')accounts.push({models:['gpt-5.6-luna','rits/zai-org/glm-5-3']});
     for(let n=0;n<366;n++){
       const day=Math.min(Date.now(),Date.parse(d.to))-n*86400000;
@@ -263,11 +266,11 @@
     try{
       const [info,d]=await Promise.all([readInventory(),api('/api/v1/me/usage/actors?'+q,{cache:'no-store',redirect:'error'})]);
       if(version!==reportVersion)return;
-      $('usage-source').hidden=!demo(info);choices();
+      $('usage-source').hidden=!demo(info);if(!picker.open||!$('sa-options').childElementCount)choices();
       const preview=demo(info)&&$('usage-source').value==='sample';
       $('recent-rows').closest('.card').querySelector('.live-tag').hidden=preview;
       renderReport(preview?sample(d):d);
-      $('usage-sub').textContent=rangeLabel()+' · '+(preview?'Sample data · no charges':actor==='both'?'User and personal service accounts':actor==='sa'?'Personal service accounts':'User only')
+      $('usage-sub').textContent=rangeLabel()+' · '+(actor==='both'?'User and personal service accounts':actor==='sa'?'Personal service accounts':'User only')+(preview?' · Sample data · no charges':'')
     }catch{
       if(version!==reportVersion)return;
       renderReport({daily:[],recent:[]});
