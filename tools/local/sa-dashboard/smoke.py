@@ -68,9 +68,14 @@ def create(name, group=False, free=False):
 
 def mint(name="Test"):
     click("Keys")
+    click("+ Create key")
     p.fill("#keyName", name)
-    click("Mint key")
+    click("Create key")
     expect(p.locator("#secret")).to_be_visible()
+    expect(p.get_by_role("button",name="Done",exact=True)).to_be_disabled()
+    click("Show")
+    click("Hide")
+    p.check("#keySaved")
 
 
 def test(model,code):
@@ -88,6 +93,8 @@ def finish():
     p.locator("#tabs").get_by_role("button", name="Usage", exact=True).click()
     expect(p.locator("#sheet.wide")).to_be_visible()
     expect(p.locator("#report")).to_contain_text("Recent activity")
+    expect(p.locator(".ring")).to_have_count(2)
+    p.select_option("#chartMetric","tokens")
     p.select_option("#period","7")
     expect(p.locator("#report")).to_contain_text("Tools")
     p.select_option("#byModel","paid")
