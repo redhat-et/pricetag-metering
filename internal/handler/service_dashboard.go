@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -86,7 +87,8 @@ func (h *AdminHandler) MyServiceInventory(w http.ResponseWriter, r *http.Request
 		serviceFailure(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"inventory": data, "setup": h.cfg.ServiceAccountSetupOnly, "pilot": h.cfg.ServiceAccountPilot})
+	canMint := h.cfg.ServiceAccountPilot && slices.Contains(h.cfg.ServiceAccountPilotUsers, caller(r, h.cfg))
+	writeJSON(w, map[string]any{"inventory": data, "setup": h.cfg.ServiceAccountSetupOnly, "pilot": canMint})
 }
 
 func (h *AdminHandler) MyActorUsage(g *DashboardCountryGate) http.HandlerFunc {

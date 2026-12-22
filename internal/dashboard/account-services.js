@@ -14,7 +14,8 @@
     }
     return pending||Promise.resolve(inventory)
   }
-  const demo=d=>dogfood&&d.setup&&d.inventory.login==='sa-demo-user@example.invalid';
+  const sampleAvailable=d=>dogfood&&d.inventory.login==='sa-demo-user@example.invalid';
+  const demo=d=>d.setup&&sampleAvailable(d);
   const personal=d=>d.inventory.accounts.filter(a=>a.kind==='partner_user');
   const ownerLabel=a=>'SA · '+a.name+(a.kind==='group'?' (group)':'');
   const ownerPath=id=>base+encodeURIComponent(id)+'/keys';
@@ -42,6 +43,7 @@
     $('create-submit').disabled=!!owner.value&&(!a||(!inventory.pilot&&!demo(inventory)));
     $('create-submit').textContent=a&&demo(inventory)?'Preview key':'Create key';
     $('key-context').textContent=!a?'':inventory.setup?'Setup only. No service key will be issued.':
+      !inventory.pilot?'Service key creation is restricted to pilot participants.':
       'Gateway default expiration. This key shares the account’s model access and spending limits.'
   }
   owner.onchange=syncOwner;
@@ -266,8 +268,8 @@
     try{
       const [info,d]=await Promise.all([readInventory(),api('/api/v1/me/usage/actors?'+q,{cache:'no-store',redirect:'error'})]);
       if(version!==reportVersion)return;
-      $('usage-source').hidden=!demo(info);if(!picker.open||!$('sa-options').childElementCount)choices();
-      const preview=demo(info)&&$('usage-source').value==='sample';
+      $('usage-source').hidden=!sampleAvailable(info);if(!picker.open||!$('sa-options').childElementCount)choices();
+      const preview=sampleAvailable(info)&&$('usage-source').value==='sample';
       $('recent-rows').closest('.card').querySelector('.live-tag').hidden=preview;
       renderReport(preview?sample(d):d);
       $('usage-sub').textContent=rangeLabel()+' · '+(actor==='both'?'User and personal service accounts':actor==='sa'?'Personal service accounts':'User only')+(preview?' · Sample data · no charges':'')
