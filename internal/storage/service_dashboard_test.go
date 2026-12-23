@@ -278,12 +278,41 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	op, key := uuid.NewString(), uuid.NewString()
 	must(s.BeginServiceMint(ctx, m, op, "direct"))
 	must(s.FinishServiceMint(ctx, m, op, key, end))
+	checkCreator := func() {
+		t.Helper()
+		adminOwner, err := s.ServiceKeyOwner(ctx, admin, id)
+		must(err)
+		keys, err := s.ServiceKeys(ctx, adminOwner)
+		must(err)
+		if len(keys) != 1 || keys[0].CreatedBy != manager || keys[0].CreatedAt.IsZero() {
+			t.Fatal("key issuer or creation date missing from managed account")
+		}
+		raw, err := s.MyServiceInventory(ctx, admin)
+		must(err)
+		var inventory struct {
+			Accounts []struct {
+				ID   string
+				Keys []struct {
+					CreatedBy string `json:"created_by"`
+				}
+			}
+		}
+		must(json.Unmarshal(raw, &inventory))
+		for _, a := range inventory.Accounts {
+			if a.ID == id && len(a.Keys) == 1 && a.Keys[0].CreatedBy == manager {
+				return
+			}
+		}
+		t.Fatal("other manager cannot see issuer in My keys")
+	}
+	checkCreator()
 	stats, err := s.AdmitService(ctx, m.Login, key, "fixture")
 	must(err)
 	if !stats.Allowed {
 		t.Fatalf("active assigned manager: %s", stats.DenyReason)
 	}
 	exec(`UPDATE partner_users SET active=false WHERE user_id=$1`, managerID)
+	checkCreator()
 	stats, err = s.AdmitService(ctx, m.Login, key, "fixture")
 	must(err)
 	if stats.Allowed {

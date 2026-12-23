@@ -19,11 +19,12 @@
   const personal=d=>d.inventory.accounts.filter(a=>a.kind==='partner_user');
   const ownerLabel=a=>'SA · '+a.name+(a.kind==='group'?' (group)':'');
   const ownerPath=id=>base+encodeURIComponent(id)+'/keys';
-  const addHeader=(id,label)=>{
+  const addHeader=(id,label,index=1)=>{
     const head=$(id).closest('table').tHead.rows[0];
-    const th=document.createElement('th');th.textContent=label;head.insertBefore(th,head.cells[1])
+    const th=document.createElement('th');th.textContent=label;head.insertBefore(th,head.cells[index])
   };
   addHeader('key-rows','User / SA');
+  addHeader('key-rows','Created by',5);
   addHeader('recent-rows','User / SA');
   const ownerCell=(row,label)=>{
     const td=row.insertCell(1);td.textContent=label||'User';td.style.color=label?'var(--pur)':'var(--blu)'
@@ -80,6 +81,7 @@
     state.keys.forEach((k,i)=>{
       const row=body.rows[i],a=k.account;
       ownerCell(row,a&&ownerLabel(a));
+      row.insertCell(5).textContent=a?(k.created_by||'Unknown'):'—';
       if(a&&!['active','revoked'].includes(k.status)){
         row.cells[3].textContent=k.status;
         if(k.status!=='revoking')row.lastElementChild.replaceChildren()
@@ -92,9 +94,9 @@
     });
     if(human.status==='rejected'||service.status==='rejected'){
       if(!state.keys.length)body.replaceChildren();
-      const cell=body.insertRow().insertCell();cell.colSpan=8;
+      const cell=body.insertRow().insertCell();cell.colSpan=9;
       cell.textContent='Could not load '+[human.status==='rejected'?'user':'',service.status==='rejected'?'service account':''].filter(Boolean).join(' and ')+' keys.'
-    }else if(!state.keys.length)body.rows[0].cells[0].colSpan=8;
+    }else if(!state.keys.length)body.rows[0].cells[0].colSpan=9;
     if(opening){
       const id=opening;opening=null;history.replaceState(null,'','/account?tab=keys');
       if(state.tab==='keys')openCreate(id)

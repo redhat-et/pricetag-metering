@@ -82,6 +82,11 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
  FROM service_account_policies q WHERE q.tenant_id=$1 AND q.retired_at IS NULL AND q.dedicated_subject_id IS NULL) END,
 'accounts',(SELECT json_agg(json_build_object('id',a.subject_id,'name',a.display_name,'owner',a.owner,'mine',a.mine,'manage',a.manage,'kind',a.owner_kind,'status',a.status,
  'purpose',CASE WHEN a.manage THEN a.purpose END,'cost_center',CASE WHEN a.manage THEN a.cost_center END,'policy',a.policy,'policy_id',a.policy_id,
+ 'created_by',CASE WHEN a.manage THEN (SELECT coalesce(l.username,nullif(c.display_name,'')) FROM policy_subjects c
+ LEFT JOIN partner_user_logins l ON l.user_id::text=c.external_id AND l.is_current
+ WHERE c.tenant_id=$1 AND c.subject_id=a.created_by AND c.principal_type='partner_user') END,
+ 'active_keys',CASE WHEN a.manage THEN (SELECT count(*) FROM service_account_keys k WHERE k.tenant_id=$1
+ AND k.subject_id=a.subject_id AND k.state='active' AND k.expires_at>now()) END,
  'dedicated',a.dedicated,'budget_revision',a.budget_revision,'monthly_usd',CASE WHEN a.admin THEN a.pool_cents/100.0 END,'monthly_tokens',CASE WHEN a.admin THEN a.budget_tokens END,
  'revision',a.revision,'free_only',a.free_only,'cap',a.monthly_cap_cents/100.0,
  'current_spend',CASE WHEN a.usage THEN (SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.subject_id=a.subject_id AND d.settled_at>=date_trunc('month',now())) END,
@@ -173,8 +178,9 @@ func (s *Store) MyServiceInventory(ctx context.Context, login string) (json.RawM
  'id',a.subject_id,'name',a.display_name,'kind',a.owner_kind,'status',a.status,
  'models',ARRAY(SELECT model_id FROM service_account_models WHERE tenant_id=$1 AND subject_id=a.subject_id ORDER BY model_id),
  'keys',coalesce((SELECT json_agg(json_build_object('id',k.key_id,'name',k.name,'status',k.state,
+ 'created_by',coalesce(issuer.username,nullif(creator.display_name,''),'Unknown'),
  'creationDate',k.created_at,'expirationDate',k.expires_at,'lastUsedAt',k.last_used_at))
- FROM service_account_keys k WHERE k.tenant_id=$1 AND k.subject_id=a.subject_id),'[]'::json)
+ `+serviceKeyCreatorSQL+` WHERE k.tenant_id=$1 AND k.subject_id=a.subject_id),'[]'::json)
  ) ORDER BY a.display_name,a.subject_id),'[]'::json)) FROM accounts a WHERE a.manage`,
 		tenant, actor, pq.Array([]string{}), login, false).Scan(&data)
 	return data, err

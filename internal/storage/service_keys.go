@@ -18,6 +18,8 @@ type ServiceKeyOwner struct {
 type ServiceKeyInfo struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
 	State      string     `json:"state"`
 	ExpiresAt  *time.Time `json:"expires_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
@@ -170,9 +172,16 @@ func (s *Store) BlockServiceMint(ctx context.Context, m ServiceKeyOwner, op stri
 	return err
 }
 
+// Resolve the recorded actor, even after they lose management access. Left
+// joins keep a key visible if the creator no longer has a current login.
+const serviceKeyCreatorSQL = ` FROM service_account_keys k
+ LEFT JOIN policy_subjects creator ON creator.tenant_id=k.tenant_id AND creator.subject_id=k.created_by AND creator.principal_type='partner_user'
+ LEFT JOIN partner_user_logins issuer ON issuer.user_id::text=creator.external_id AND issuer.is_current `
+
 func (s *Store) ServiceKeys(ctx context.Context, m ServiceKeyOwner) ([]ServiceKeyInfo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(key_id::text,''),name,state,expires_at,last_used_at FROM service_account_keys
-		WHERE tenant_id=$1 AND subject_id=$2 ORDER BY created_at DESC`, m.Tenant, m.Account)
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(k.key_id::text,''),k.name,k.state,k.expires_at,k.last_used_at,
+		coalesce(issuer.username,nullif(creator.display_name,''),'Unknown'),k.created_at`+serviceKeyCreatorSQL+`
+		WHERE k.tenant_id=$1 AND k.subject_id=$2 ORDER BY k.created_at DESC`, m.Tenant, m.Account)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +189,7 @@ func (s *Store) ServiceKeys(ctx context.Context, m ServiceKeyOwner) ([]ServiceKe
 	out := []ServiceKeyInfo{}
 	for rows.Next() {
 		var k ServiceKeyInfo
-		if err = rows.Scan(&k.ID, &k.Name, &k.State, &k.ExpiresAt, &k.LastUsedAt); err != nil {
+		if err = rows.Scan(&k.ID, &k.Name, &k.State, &k.ExpiresAt, &k.LastUsedAt, &k.CreatedBy, &k.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, k)
