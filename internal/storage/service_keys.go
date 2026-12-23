@@ -92,9 +92,10 @@ func (s *Store) BeginServiceMint(ctx context.Context, m ServiceKeyOwner, op, nam
 			JOIN catalog_models c USING(tenant_id,model_id)
 			JOIN model_pricing r ON r.model=m.model_id
 			WHERE p.tenant_id=$1 AND p.policy_id=$2 AND p.retired_at IS NULL AND c.lifecycle='active' AND NOT r.deprecated
+			AND (p.dedicated_subject_id IS NULL OR p.dedicated_subject_id=$5)
 			AND m.model_id=ANY($3) AND (NOT (p.free_only OR $4) OR
 			(r.input_cost_per_mtok=0 AND r.output_cost_per_mtok=0 AND r.cache_read_cost_per_mtok=0 AND r.cache_write_cost_per_mtok=0))`,
-			m.Tenant, policy, pq.Array(models), free).Scan(&valid)
+			m.Tenant, policy, pq.Array(models), free, m.Account).Scan(&valid)
 		if err != nil {
 			return err
 		}

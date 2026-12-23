@@ -38,7 +38,9 @@ const serviceScopeSQL = `WITH viewer AS (
  JOIN partner_user_logins l ON l.user_id=u.user_id AND l.is_current CROSS JOIN viewer v
  WHERE p.tenant_id=$1 AND p.principal_type='partner_user' AND p.status='active' AND u.active AND NOT u.key_revocation_pending
 ), accounts AS (
- SELECT a.*,p.status,p.display_name,coalesce(h.username,o.external_id) AS owner,q.name AS policy,q.monthly_cents AS pool_cents,
+ SELECT a.*,p.status,p.display_name,CASE WHEN o.source='service_budget' THEN '' ELSE coalesce(h.username,o.external_id) END AS owner,
+ CASE WHEN q.dedicated_subject_id IS NOT NULL THEN 'This account only' ELSE q.name END AS policy,q.monthly_cents AS pool_cents,
+ q.dedicated_subject_id IS NOT NULL AS dedicated,q.monthly_tokens AS budget_tokens,q.revision AS budget_revision,
  a.owner_id=v.subject_id AS mine, v.admin, v.usage AND (a.owner_kind='group' OR h.report) AS usage,
  a.owner_id=v.subject_id OR (a.owner_kind='group' AND (v.admin OR
  (o.status='active' AND EXISTS(SELECT FROM service_account_managers m WHERE m.tenant_id=$1 AND m.subject_id=a.subject_id AND m.manager_id=$2
@@ -74,12 +76,13 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
 ) c) END,
 'policies',CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',q.policy_id,'name',q.name,'revision',q.revision,'monthly_usd',q.monthly_cents/100.0,'monthly_tokens',q.monthly_tokens,'free_only',q.free_only,
  'models',ARRAY(SELECT model_id FROM service_account_policy_models WHERE tenant_id=$1 AND policy_id=q.policy_id),
- 'groups',ARRAY(SELECT g.external_id FROM service_account_policy_groups pg JOIN policy_subjects g ON pg.group_id=g.subject_id WHERE pg.tenant_id=$1 AND pg.policy_id=q.policy_id AND g.status='active'),
+ 'groups',ARRAY(SELECT g.external_id FROM service_account_policy_groups pg JOIN policy_subjects g ON pg.group_id=g.subject_id WHERE pg.tenant_id=$1 AND pg.policy_id=q.policy_id AND g.source<>'service_budget' AND g.status='active'),
  'spent',CASE WHEN v.usage THEN (SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=q.policy_id AND d.settled_at>=date_trunc('month',now())) END,
  'tokens',CASE WHEN v.usage THEN (SELECT coalesce(sum(d.tokens),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=q.policy_id AND d.settled_at>=date_trunc('month',now())) END) ORDER BY q.name)
- FROM service_account_policies q WHERE q.tenant_id=$1 AND q.retired_at IS NULL) END,
+ FROM service_account_policies q WHERE q.tenant_id=$1 AND q.retired_at IS NULL AND q.dedicated_subject_id IS NULL) END,
 'accounts',(SELECT json_agg(json_build_object('id',a.subject_id,'name',a.display_name,'owner',a.owner,'mine',a.mine,'manage',a.manage,'kind',a.owner_kind,'status',a.status,
  'purpose',CASE WHEN a.manage THEN a.purpose END,'cost_center',CASE WHEN a.manage THEN a.cost_center END,'policy',a.policy,'policy_id',a.policy_id,
+ 'dedicated',a.dedicated,'budget_revision',a.budget_revision,'monthly_usd',CASE WHEN a.admin THEN a.pool_cents/100.0 END,'monthly_tokens',CASE WHEN a.admin THEN a.budget_tokens END,
  'revision',a.revision,'free_only',a.free_only,'cap',a.monthly_cap_cents/100.0,
  'current_spend',CASE WHEN a.usage THEN (SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.subject_id=a.subject_id AND d.settled_at>=date_trunc('month',now())) END,
  'pool_remaining',CASE WHEN a.usage AND a.manage AND a.policy_id IS NOT NULL THEN a.pool_cents/100.0-(SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=a.policy_id AND d.settled_at>=date_trunc('month',now())) END,
@@ -300,7 +303,7 @@ func (s *Store) ServiceAdminTransition(ctx context.Context, login, id string, re
 		if err = tx.QueryRowContext(ctx, `SELECT policy_id FROM service_account_policies WHERE tenant_id=$1 AND policy_id=$2 FOR UPDATE`, tenant, id).Scan(&locked); err != nil {
 			return ErrServiceInvalid
 		}
-		query = `UPDATE service_account_policies q SET retired_at=now(),revision=revision+1 WHERE tenant_id=$1 AND policy_id=$2 AND revision=$3 AND retired_at IS NULL
+		query = `UPDATE service_account_policies q SET retired_at=now(),revision=revision+1 WHERE tenant_id=$1 AND policy_id=$2 AND revision=$3 AND retired_at IS NULL AND dedicated_subject_id IS NULL
  AND NOT EXISTS(SELECT FROM service_accounts a JOIN policy_subjects p USING(tenant_id,subject_id) WHERE a.tenant_id=$1 AND a.policy_id=$2 AND p.status<>'inactive')`
 	}
 	res, err := tx.ExecContext(ctx, query, tenant, id, revision)

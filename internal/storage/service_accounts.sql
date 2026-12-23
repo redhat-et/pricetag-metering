@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS service_account_policies (
     UNIQUE (tenant_id, name)
 );
 
+-- NULL for reusable policies. A dedicated payer stays bound to its original
+-- account across edits so changing the budget cannot reset monthly spend.
+ALTER TABLE service_account_policies ADD COLUMN IF NOT EXISTS dedicated_subject_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS service_policy_dedicated
+    ON service_account_policies(tenant_id,dedicated_subject_id) WHERE dedicated_subject_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS service_account_policy_groups (
     tenant_id uuid NOT NULL,
     policy_id uuid NOT NULL,

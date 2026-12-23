@@ -175,8 +175,63 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	check(owner, 3, 28)
 	check(manager, 3, 28)
 	check(admin, 4, 32)
+
+	// A dedicated policy must never be reusable, even if the caller knows
+	// its ID. Failed creation and stale edits must roll back the policy too.
+	solo := GroupAccountInput{Name: "worker", Purpose: "test", CostCenter: "DEV", Managers: []string{subjects[admin]}, Models: []string{"fixture"}, Dedicated: &DedicatedBudget{MonthlyCents: 3000, TokenLimit: 12345}}
+	request := uuid.NewString()
+	soloID, err := s.CreateGroupAccount(ctx, admin, request, solo)
+	must(err)
+	if _, err = s.CreateGroupAccount(ctx, admin, request, solo); err != ErrServiceConflict {
+		t.Fatalf("duplicate create: %v", err)
+	}
+	var payer string
+	must(s.db.QueryRowContext(ctx, `SELECT policy_id FROM service_account_policies WHERE dedicated_subject_id=$1`, soloID).Scan(&payer))
+	other := solo
+	other.Policy, other.PolicyRevision, other.Dedicated = payer, 1, nil
+	if _, err = s.CreateGroupAccount(ctx, admin, uuid.NewString(), other); err != ErrServiceConflict {
+		t.Fatalf("reused dedicated policy: %v", err)
+	}
+	shared := ServicePolicyInput{Name: "shared", MonthlyCents: 2000, Models: solo.Models, Revision: 1}
+	if _, err = s.SaveServicePolicy(ctx, admin, payer, shared); err != ErrServiceConflict {
+		t.Fatalf("changed dedicated policy via shared endpoint: %v", err)
+	}
+	shared.Revision = 0
+	other.Policy, err = s.SaveServicePolicy(ctx, admin, "", shared)
+	must(err)
+	if _, err = s.SaveGroupAccount(ctx, admin, "", soloID, 1, other); err != ErrServiceConflict {
+		t.Fatalf("replaced dedicated payer: %v", err)
+	}
+	solo.PolicyRevision = 1
+	solo.Dedicated.MonthlyCents = 2500
+	if _, err = s.SaveGroupAccount(ctx, admin, "", soloID, 99, solo); err != ErrServiceConflict {
+		t.Fatalf("stale edit: %v", err)
+	}
+	_, err = s.SaveGroupAccount(ctx, admin, "", soloID, 1, solo)
+	must(err)
+	var count int
+	must(s.db.QueryRowContext(ctx, `SELECT count(*) FROM service_account_policies WHERE dedicated_subject_id IS NOT NULL`).Scan(&count))
+	if count != 1 {
+		t.Fatal("orphaned policy")
+	}
+	must(s.db.QueryRowContext(ctx, `SELECT count(*) FROM service_account_policies WHERE policy_id=$1 AND dedicated_subject_id=$2 AND monthly_cents=2500 AND monthly_tokens=12345 AND revision=2`, payer, soloID).Scan(&count))
+	if count != 1 {
+		t.Fatal("dedicated payer changed on edit")
+	}
+	raw, err := s.DashboardServiceData(ctx, admin, true, start)
+	must(err)
+	var view struct{ Policies []struct{ ID string } }
+	must(json.Unmarshal(raw, &view))
+	if len(view.Policies) != 2 {
+		t.Fatal("unexpected shared policies")
+	}
+	for _, p := range view.Policies {
+		if p.ID == payer {
+			t.Fatal("dedicated policy offered for sharing")
+		}
+	}
 	previous := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC)
-	raw, err := s.DashboardServiceData(ctx, owner, true, previous)
+	raw, err = s.DashboardServiceData(ctx, owner, true, previous)
 	must(err)
 	var historical struct {
 		Direct   float64
@@ -199,7 +254,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	exec(`INSERT INTO dashboard_blocked_countries(country,added_by) VALUES('US','test') ON CONFLICT DO NOTHING`)
 	exec(`UPDATE partner_users SET tags=tags||'{"country":"CA"}'::jsonb WHERE user_id=$1`, managerID)
 	check(manager, 0, 0)
-	check(admin, 4, 32)
+	check(admin, 5, 32)
 
 	// An explicit account assignment does not grant access to other accounts
 	// on the same policy. Existing group-bound assignments still require membership.
