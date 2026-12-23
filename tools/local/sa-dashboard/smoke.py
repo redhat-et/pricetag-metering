@@ -31,8 +31,11 @@ def submit():
 
 
 def select_models():
+    expect(p.locator("#models")).to_contain_text("$30.00 input")
+    expect(p.locator("#models")).to_contain_text("per 1M tokens")
     p.fill("#search", "mini")
     p.check("#free")
+    expect(p.locator("#priceHelp")).to_contain_text("blocked")
     p.fill("#search", "")
     assert p.is_checked('[name=model][value=free]')
     assert p.is_disabled('[name=model][value=paid]')
@@ -60,6 +63,7 @@ def create(name, group=False, free=False):
     if not group:
         click("Next")
         expect(p.locator("#review")).to_contain_text("will use your budget")
+        expect(p.locator("#review")).to_contain_text("blocked" if free else "$30.00 input")
         click("Back")
         expect(p.locator("#name")).to_have_value(prefix+name)
     submit()

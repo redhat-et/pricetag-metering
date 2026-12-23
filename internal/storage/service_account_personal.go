@@ -18,9 +18,17 @@ import (
 var ErrServiceCapLimit = fmt.Errorf("%w: spending cap exceeds monthly limit", ErrServiceInvalid)
 
 type ServiceModelOption struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	PriceClass string `json:"price_class"`
+	ID         string             `json:"id"`
+	Name       string             `json:"name"`
+	PriceClass string             `json:"price_class"`
+	Rates      *ServiceModelRates `json:"usd_per_million_tokens,omitempty"`
+}
+
+type ServiceModelRates struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheRead  float64 `json:"cache_read"`
+	CacheWrite float64 `json:"cache_write"`
 }
 
 type PersonalOptions struct {
@@ -122,6 +130,12 @@ func (s *Store) PersonalServiceOptions(ctx context.Context, login string, showUs
 		}
 		if err = enc.Encode(opt); err != nil {
 			return out, err
+		}
+		// The rate is already hashed above. Visibility must not change the
+		// revision used by save and mint, which reload options without usage.
+		if showUsage && opt.PriceClass != "unavailable" {
+			opt.Rates = &ServiceModelRates{Input: p.InputCost, Output: p.OutputCost,
+				CacheRead: p.CacheReadCost, CacheWrite: p.CacheWriteCost}
 		}
 		out.Models = append(out.Models, opt)
 	}

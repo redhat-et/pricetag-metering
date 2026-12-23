@@ -16,6 +16,12 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		}
 	}
 	exec := func(q string, args ...any) { t.Helper(); _, err := s.db.ExecContext(ctx, q, args...); must(err) }
+	// Fixtures are timestamped by PostgreSQL, whose clock may be ahead of
+	// the test runner when the database runs in a VM.
+	var now time.Time
+	must(s.db.QueryRowContext(ctx, `SELECT now()`).Scan(&now))
+	now = now.UTC()
+	start, end := now.Add(-time.Hour), now.Add(time.Hour)
 	tenant, err := s.EnsureDefaultTenant(ctx)
 	must(err)
 	exec(`INSERT INTO catalog_models(tenant_id,model_id) VALUES($1,'fixture')`, tenant)
@@ -57,7 +63,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		must(err)
 		ids[name] = id
 		if cost == 0 {
-			rows, err := s.ServiceUsage(ctx, owner, id, time.Now().Add(-time.Hour), time.Now())
+			rows, err := s.ServiceUsage(ctx, owner, id, start, end)
 			must(err)
 			if len(rows) != 0 {
 				t.Fatal("unexpected usage")
@@ -75,7 +81,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
    INSERT INTO usage_events(event_id,username,model,cost_usd,timestamp) SELECT event_id,payer_login,model,spent_usd,settled_at FROM settled`, id, owner, name, cost)
 		exec(`UPDATE usage_events SET user_agent='opencode/test',prompt_tokens=1 WHERE event_id=$1`, name)
 		for _, login := range []string{owner, manager, admin} {
-			rows, err := s.ServiceUsage(ctx, login, id, time.Now().Add(-time.Hour), time.Now())
+			rows, err := s.ServiceUsage(ctx, login, id, start, end)
 			if name == "group" && login != admin {
 				if err != ErrServiceOwner {
 					t.Fatal("unassigned group visible")
@@ -97,7 +103,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		{"both", nil, 28, 3}, {"user", nil, 20, 1}, {"sa", nil, 8, 2}, {"sa", []string{ids["CI"]}, 5, 1},
 		{"sa", []string{ids["CI"], ids["bot"]}, 8, 2}, {"sa", []string{ids["group"]}, 0, 0},
 	} {
-		data, err := s.MyActorUsage(ctx, owner, []string{owner}, tc.mode, tc.selected, time.Now().Add(-time.Hour), time.Now())
+		data, err := s.MyActorUsage(ctx, owner, []string{owner}, tc.mode, tc.selected, start, end)
 		must(err)
 		var report struct {
 			Daily []struct {
@@ -125,7 +131,7 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	}
 	check := func(login string, count, total int) {
 		t.Helper()
-		raw, err := s.DashboardServiceData(ctx, login, true, time.Date(time.Now().UTC().Year(), time.Now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC))
+		raw, err := s.DashboardServiceData(ctx, login, true, time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC))
 		must(err)
 		var d struct {
 			Direct   float64
@@ -151,7 +157,6 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	check(owner, 3, 28)
 	check(manager, 3, 28)
 	check(admin, 4, 32)
-	now := time.Now().UTC()
 	previous := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC)
 	raw, err := s.DashboardServiceData(ctx, owner, true, previous)
 	must(err)
