@@ -171,7 +171,7 @@ func (h *AdminHandler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid group settings", 400)
 		return
 	}
-	_, err = h.store.SaveGroupAccount(r.Context(), caller(r, h.cfg), "", r.PathValue("id"), in.Version, storage.GroupAccountInput{Policy: in.Policy, Group: in.Group, Name: in.Name, Purpose: in.Purpose, CostCenter: in.CostCenter, Managers: in.Managers, Models: in.Models, PolicyRevision: in.PolicyRevision, CapCents: cap, FreeOnly: in.FreeOnly})
+	_, err = h.store.SaveGroupAccount(r.Context(), caller(r, h.cfg), "", r.PathValue("id"), in.Version, storage.GroupAccountInput{Policy: in.Policy, Group: in.Group, Name: in.Name, Purpose: in.Purpose, CostCenter: in.CostCenter, Managers: in.Managers, DirectManagers: in.DirectManagers, Models: in.Models, PolicyRevision: in.PolicyRevision, CapCents: cap, FreeOnly: in.FreeOnly})
 	if err != nil {
 		serviceFailure(w, err)
 		return

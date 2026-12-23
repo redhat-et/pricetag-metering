@@ -15,6 +15,7 @@ import (
 type personalCreate struct {
 	Group          string          `json:"group"`
 	Managers       []string        `json:"manager_subject_ids"`
+	DirectManagers []string        `json:"direct_manager_subject_ids"`
 	Policy         string          `json:"sa_policy_id"`
 	PolicyRevision int64           `json:"policy_revision"`
 	CostCenter     string          `json:"cost_center"`
@@ -120,13 +121,13 @@ func (h *AdminHandler) PersonalServiceAccounts(gate *DashboardCountryGate) http.
 			var id string
 			if in.OwnerType == "group" {
 				id, err = h.store.CreateGroupAccount(r.Context(), login, r.Header.Get("Idempotency-Key"), storage.GroupAccountInput{
-					Group: in.Group, Managers: in.Managers, Policy: in.Policy, PolicyRevision: in.PolicyRevision, CostCenter: in.CostCenter,
+					Group: in.Group, Managers: in.Managers, DirectManagers: in.DirectManagers, Policy: in.Policy, PolicyRevision: in.PolicyRevision, CostCenter: in.CostCenter,
 					Name: in.Name, Purpose: in.Purpose, Models: in.Models, FreeOnly: in.FreeOnly, CapCents: capCents,
 				})
 				result = map[string]string{"id": id, "login": "sa:" + id, "status": "pending"}
 				break
 			}
-			if in.Policy != "" || in.CostCenter != "" || in.Managers != nil || in.Group != "" || in.PolicyRevision != 0 {
+			if in.Policy != "" || in.CostCenter != "" || in.Managers != nil || in.DirectManagers != nil || in.Group != "" || in.PolicyRevision != 0 {
 				http.Error(w, "personal ownership is server managed", 400)
 				return
 			}

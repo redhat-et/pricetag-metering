@@ -41,8 +41,8 @@ const serviceScopeSQL = `WITH viewer AS (
  SELECT a.*,p.status,p.display_name,coalesce(h.username,o.external_id) AS owner,q.name AS policy,q.monthly_cents AS pool_cents,
  a.owner_id=v.subject_id AS mine, v.admin, v.usage AND (a.owner_kind='group' OR h.report) AS usage,
  a.owner_id=v.subject_id OR (a.owner_kind='group' AND (v.admin OR
- (o.status='active' AND jsonb_typeof(v.tags->'groups')='array' AND (v.tags->'groups') ? o.external_id
- AND EXISTS(SELECT FROM service_account_managers m WHERE m.tenant_id=$1 AND m.subject_id=a.subject_id AND m.manager_id=$2)))) AS manage,
+ (o.status='active' AND EXISTS(SELECT FROM service_account_managers m WHERE m.tenant_id=$1 AND m.subject_id=a.subject_id AND m.manager_id=$2
+ AND (m.direct_assignment OR (jsonb_typeof(v.tags->'groups')='array' AND (v.tags->'groups') ? o.external_id)))))) AS manage,
  h.report
  FROM service_accounts a JOIN policy_subjects p USING(tenant_id,subject_id)
  JOIN policy_subjects o ON o.subject_id=a.owner_id AND o.tenant_id=$1
@@ -65,8 +65,9 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
  JOIN people h ON h.user_id=l.user_id WHERE h.report AND e.timestamp>=$6 AND e.timestamp<$7
  AND NOT EXISTS(SELECT FROM service_admissions d WHERE d.event_id=e.event_id)) END,
 'members', CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',h.subject_id,'name',h.username,
- 'display',btrim(concat_ws(' ',h.tags->>'first_name',h.tags->>'last_name')),'groups',h.tags->'groups') ORDER BY h.username)
- FROM people h WHERE NOT h.key_revocation_pending AND jsonb_typeof(h.tags->'groups')='array') END,
+ 'display',btrim(concat_ws(' ',h.tags->>'first_name',h.tags->>'last_name')),
+ 'groups',CASE WHEN jsonb_typeof(h.tags->'groups')='array' THEN h.tags->'groups' ELSE '[]'::jsonb END) ORDER BY h.username)
+ FROM people h WHERE NOT h.key_revocation_pending) END,
 'centers', CASE WHEN v.admin THEN (SELECT json_agg(c ORDER BY c.code) FROM (
  SELECT btrim(tags->>'cost_center') AS code,max(nullif(btrim(tags->>'cost_center_description'),'')) AS description
  FROM partner_users WHERE active AND nullif(btrim(tags->>'cost_center'),'') IS NOT NULL GROUP BY 1
@@ -83,6 +84,7 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
  'current_spend',CASE WHEN a.usage THEN (SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.subject_id=a.subject_id AND d.settled_at>=date_trunc('month',now())) END,
  'pool_remaining',CASE WHEN a.usage AND a.manage AND a.policy_id IS NOT NULL THEN a.pool_cents/100.0-(SELECT coalesce(sum(d.spent_usd),0) FROM service_admissions d WHERE d.tenant_id=$1 AND d.payer_id=a.policy_id AND d.settled_at>=date_trunc('month',now())) END,
  'managers',CASE WHEN a.admin THEN ARRAY(SELECT manager_id FROM service_account_managers WHERE subject_id=a.subject_id AND tenant_id=$1) END,
+ 'direct_managers',CASE WHEN a.admin THEN ARRAY(SELECT manager_id FROM service_account_managers WHERE subject_id=a.subject_id AND tenant_id=$1 AND direct_assignment) END,
  'models',ARRAY(SELECT model_id FROM service_account_models WHERE tenant_id=$1 AND subject_id=a.subject_id ORDER BY model_id),
  'usage',CASE WHEN a.usage THEN coalesce((SELECT json_agg(u ORDER BY u.day DESC,u.model) FROM usage_by_model u WHERE u.subject_id=a.subject_id),'[]'::json) END,
  'activity',CASE WHEN a.manage THEN (SELECT json_agg(x) FROM (SELECT action,created_at FROM org_audit WHERE target=a.subject_id::text AND action LIKE 'service_account.%' ORDER BY created_at DESC LIMIT 20)x) END

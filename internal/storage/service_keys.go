@@ -39,8 +39,9 @@ func (s *Store) ServiceKeyOwner(ctx context.Context, login, id string) (ServiceK
 		JOIN partner_users u ON u.user_id::text=h.external_id AND u.active AND NOT u.key_revocation_pending
 		WHERE a.tenant_id=$1 AND a.subject_id=$2 AND p.external_id='sa:'||a.subject_id::text AND
 		(a.owner_id=$3 OR (a.owner_kind='group' AND u.role IN ('admin','super_admin')) OR
-		 (a.owner_kind='group' AND o.status='active' AND jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? o.external_id
-		 AND EXISTS(SELECT FROM service_account_managers m WHERE m.subject_id=a.subject_id AND m.manager_id=$3)))`,
+		 (a.owner_kind='group' AND o.status='active'
+		 AND EXISTS(SELECT FROM service_account_managers m WHERE m.tenant_id=$1 AND m.subject_id=a.subject_id AND m.manager_id=$3
+		 AND (m.direct_assignment OR (jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? o.external_id)))))`,
 		tenant, id, actor).Scan(&out.Account, &out.Login)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrServiceOwner

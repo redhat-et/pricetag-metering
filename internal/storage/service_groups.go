@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,7 +12,8 @@ import (
 )
 
 // The pilot uses the default tenant and the existing partner directory.
-// Managers must have a current directory group, not a browser-supplied claim.
+// Directory memberships are verified on the server. An admin can also
+// explicitly assign a current user outside the group to a single account.
 type ServicePolicyInput struct {
 	Name                               string
 	Groups, Models                     []string
@@ -22,6 +24,7 @@ type ServicePolicyInput struct {
 type GroupAccountInput struct {
 	Policy, Group, Name, Purpose, CostCenter string
 	Managers, Models                         []string
+	DirectManagers                           []string
 	PolicyRevision                           int64
 	CapCents                                 *int64
 	FreeOnly                                 bool
@@ -133,8 +136,13 @@ func (s *Store) SaveGroupAccount(ctx context.Context, login, request, id string,
 	if len(in.Managers) == 0 || len(in.Models) == 0 || strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Purpose) == "" || strings.TrimSpace(in.CostCenter) == "" {
 		return "", ErrServiceInvalid
 	}
-	for _, v := range append([]string{request, in.Policy}, in.Managers...) {
+	for _, v := range append(append([]string{request, in.Policy}, in.Managers...), in.DirectManagers...) {
 		if _, err := uuid.Parse(v); err != nil {
+			return "", ErrServiceInvalid
+		}
+	}
+	for _, v := range in.DirectManagers {
+		if !slices.Contains(in.Managers, v) {
 			return "", ErrServiceInvalid
 		}
 	}
@@ -208,11 +216,14 @@ func (s *Store) SaveGroupAccount(ctx context.Context, login, request, id string,
 			return "", ErrServiceConflict
 		}
 	}
-	res, err = tx.ExecContext(ctx, `INSERT INTO service_account_managers(tenant_id,subject_id,manager_id)
-		SELECT p.tenant_id,$1,p.subject_id FROM policy_subjects p JOIN partner_users u ON u.user_id::text=p.external_id
+	res, err = tx.ExecContext(ctx, `INSERT INTO service_account_managers(tenant_id,subject_id,manager_id,direct_assignment)
+		SELECT p.tenant_id,$1,p.subject_id,coalesce(p.subject_id=ANY($5::uuid[]),false)
+		FROM policy_subjects p JOIN partner_users u ON u.user_id::text=p.external_id
 		WHERE p.tenant_id=$2 AND p.subject_id=ANY($3::uuid[]) AND p.principal_type='partner_user' AND p.status='active'
-		AND u.active AND NOT u.key_revocation_pending AND jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? $4`,
-		id, tenant, pq.Array(in.Managers), in.Group)
+		AND u.active AND NOT u.key_revocation_pending
+		AND EXISTS(SELECT FROM partner_user_logins l WHERE l.user_id=u.user_id AND l.is_current)
+		AND (p.subject_id=ANY($5::uuid[]) OR (jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? $4))`,
+		id, tenant, pq.Array(in.Managers), in.Group, pq.Array(in.DirectManagers))
 	if err != nil {
 		return "", err
 	}
@@ -231,7 +242,7 @@ func (s *Store) SaveGroupAccount(ctx context.Context, login, request, id string,
 	if n, _ := res.RowsAffected(); int(n) != len(in.Models) {
 		return "", ErrServiceInvalid
 	}
-	if err = s.auditTx(ctx, tx, actor, action, id, map[string]string{"policy": in.Policy, "group": group, "revision": fmt.Sprint(in.PolicyRevision), "cost_center": in.CostCenter}); err != nil {
+	if err = s.auditTx(ctx, tx, actor, action, id, map[string]any{"policy": in.Policy, "group": group, "revision": fmt.Sprint(in.PolicyRevision), "cost_center": in.CostCenter, "managers": in.Managers, "direct_managers": in.DirectManagers}); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()

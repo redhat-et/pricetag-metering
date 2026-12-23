@@ -200,4 +200,38 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 	exec(`UPDATE partner_users SET tags=tags||'{"country":"CA"}'::jsonb WHERE user_id=$1`, managerID)
 	check(manager, 0, 0)
 	check(admin, 4, 32)
+
+	// An explicit account assignment does not grant access to other accounts
+	// on the same policy. Existing group-bound assignments still require membership.
+	exec(`UPDATE partner_users SET tags=tags-'groups' WHERE user_id=$1`, managerID)
+	in := GroupAccountInput{Policy: policy, PolicyRevision: 1, Group: "team", Name: "direct", Purpose: "test",
+		CostCenter: "DEV", Managers: []string{subjects[manager]}, Models: []string{"fixture"}}
+	if _, err := s.CreateGroupAccount(ctx, admin, uuid.NewString(), in); err != ErrServiceInvalid {
+		t.Fatalf("missing explicit assignment: %v", err)
+	}
+	in.DirectManagers = in.Managers
+	if _, err := s.CreateGroupAccount(ctx, owner, uuid.NewString(), in); err != ErrServiceOwner {
+		t.Fatalf("non-admin assignment: %v", err)
+	}
+	id, err := s.CreateGroupAccount(ctx, admin, uuid.NewString(), in)
+	must(err)
+	if _, err = s.ServiceKeyOwner(ctx, manager, ids["group"]); err != ErrServiceOwner {
+		t.Fatal("assignment extended to unrelated account")
+	}
+	m, err := s.ServiceKeyOwner(ctx, manager, id)
+	must(err)
+	op, key := uuid.NewString(), uuid.NewString()
+	must(s.BeginServiceMint(ctx, m, op, "direct"))
+	must(s.FinishServiceMint(ctx, m, op, key, end))
+	stats, err := s.AdmitService(ctx, m.Login, key, "fixture")
+	must(err)
+	if !stats.Allowed {
+		t.Fatalf("active assigned manager: %s", stats.DenyReason)
+	}
+	exec(`UPDATE partner_users SET active=false WHERE user_id=$1`, managerID)
+	stats, err = s.AdmitService(ctx, m.Login, key, "fixture")
+	must(err)
+	if stats.Allowed {
+		t.Fatal("inactive last manager must block inference")
+	}
 }

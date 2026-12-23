@@ -83,6 +83,9 @@ CREATE TABLE IF NOT EXISTS service_account_managers (
         REFERENCES policy_subjects (tenant_id, subject_id, principal_type)
 );
 
+-- Existing assignments retain their live directory membership requirement.
+ALTER TABLE service_account_managers ADD COLUMN IF NOT EXISTS direct_assignment boolean NOT NULL DEFAULT false;
+
 -- An intent exists before contacting the key service. Never store a key value.
 CREATE TABLE IF NOT EXISTS service_account_keys (
     tenant_id uuid NOT NULL,
