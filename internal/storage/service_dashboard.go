@@ -31,7 +31,7 @@ const serviceScopeSQL = `WITH viewer AS (
  FROM policy_subjects p JOIN partner_users u ON u.user_id::text=p.external_id
  WHERE p.tenant_id=$1 AND p.subject_id=$2 AND p.principal_type='partner_user' AND p.status='active' AND u.active AND NOT u.key_revocation_pending
 ), people AS (
- SELECT p.subject_id,l.username,u.tags,u.user_id,
+ SELECT p.subject_id,l.username,u.tags,u.user_id,u.key_revocation_pending,
  v.usage AND (v.unrestricted OR NOT EXISTS (SELECT FROM dashboard_blocked_countries WHERE country=upper(trim(u.tags->>'country')))) AND
  (v.admin OR l.username=ANY($3::text[])) AS report
  FROM policy_subjects p JOIN partner_users u ON p.external_id=u.user_id::text
@@ -64,8 +64,13 @@ SELECT json_build_object('login',$4::text,'admin',v.admin,'manager',$8::boolean,
 'direct',CASE WHEN v.usage THEN (SELECT coalesce(sum(e.cost_usd),0) FROM usage_events e JOIN partner_user_logins l ON l.username=e.username
  JOIN people h ON h.user_id=l.user_id WHERE h.report AND e.timestamp>=$6 AND e.timestamp<$7
  AND NOT EXISTS(SELECT FROM service_admissions d WHERE d.event_id=e.event_id)) END,
-'members', CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',h.subject_id,'name',h.username,'groups',h.tags->'groups') ORDER BY h.username)
- FROM people h WHERE jsonb_typeof(h.tags->'groups')='array') END,
+'members', CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',h.subject_id,'name',h.username,
+ 'display',btrim(concat_ws(' ',h.tags->>'first_name',h.tags->>'last_name')),'groups',h.tags->'groups') ORDER BY h.username)
+ FROM people h WHERE NOT h.key_revocation_pending AND jsonb_typeof(h.tags->'groups')='array') END,
+'centers', CASE WHEN v.admin THEN (SELECT json_agg(c ORDER BY c.code) FROM (
+ SELECT btrim(tags->>'cost_center') AS code,max(nullif(btrim(tags->>'cost_center_description'),'')) AS description
+ FROM partner_users WHERE active AND nullif(btrim(tags->>'cost_center'),'') IS NOT NULL GROUP BY 1
+) c) END,
 'policies',CASE WHEN v.admin THEN (SELECT json_agg(json_build_object('id',q.policy_id,'name',q.name,'revision',q.revision,'monthly_usd',q.monthly_cents/100.0,'monthly_tokens',q.monthly_tokens,'free_only',q.free_only,
  'models',ARRAY(SELECT model_id FROM service_account_policy_models WHERE tenant_id=$1 AND policy_id=q.policy_id),
  'groups',ARRAY(SELECT g.external_id FROM service_account_policy_groups pg JOIN policy_subjects g ON pg.group_id=g.subject_id WHERE pg.tenant_id=$1 AND pg.policy_id=q.policy_id AND g.status='active'),

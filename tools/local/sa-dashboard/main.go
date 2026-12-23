@@ -62,7 +62,11 @@ func seed(dsn string) {
 		var exists bool
 		must(db.QueryRow(`SELECT EXISTS(SELECT FROM partner_users WHERE user_id=$1)`, p[0]).Scan(&exists))
 		if !exists {
-			_, err = s.CreatePartnerUser(ctx, "fixture", p[0], map[string]any{"email": p[1], "first_name": p[2], "last_name": p[3], "country": "US", "groups": []string{"GE"}})
+			center := "DEV"
+			if p[2] == "Ravi" {
+				center = "DEV-2"
+			}
+			_, err = s.CreatePartnerUser(ctx, "fixture", p[0], map[string]any{"email": p[1], "first_name": p[2], "last_name": p[3], "country": "US", "groups": []string{"GE"}, "cost_center": center, "cost_center_description": "Engineering " + center})
 			must(err)
 		}
 		sub, err := s.SyncPartnerUserSubject(ctx, tenant, p[0])

@@ -13,6 +13,16 @@ func ServiceNavigation(data []byte, enabled bool) []byte {
 		return data
 	}
 	data = bytes.Replace(data, []byte("</nav>"), []byte(`<a href="/service-accounts">Service accounts</a></nav>`), 1)
+	// The usage header inherits space-between. When the controls wrap,
+	// keep navigation beside the logo and let .ab-right own the free space.
+	data = bytes.Replace(data, []byte("</head>"), []byte(`<style>
+header.appbar{justify-content:flex-start}
+@media(min-width:1201px){
+ header.appbar nav a,header.appbar nav button{padding-inline:9px}
+ header.appbar .ab-right{gap:6px;justify-content:flex-end}
+ header.appbar .ab-btn,header.appbar .ab-out{padding-inline:9px}
+}
+</style></head>`), 1)
 	const createKey = `<button class="btn btn-primary" id="create-btn">+ Create key</button>`
 	account := bytes.Contains(data, []byte(createKey))
 	data = bytes.Replace(data, []byte(createKey), []byte(`<div style="display:flex;flex-wrap:wrap;gap:10px">

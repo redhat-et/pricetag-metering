@@ -49,6 +49,24 @@ func TestServiceDashboardReconciliation(t *testing.T) {
 		must(err)
 		must(s.SetSubjectGrants(ctx, tenant, subjects[login], "test", []string{"fixture"}))
 	}
+	exec(`UPDATE partner_users SET tags=tags||'{"cost_center":"DEV","cost_center_description":"Engineering"}'::jsonb`)
+	for _, login := range []string{owner, manager, admin} {
+		raw, err := s.DashboardServiceData(ctx, login, true, start)
+		must(err)
+		var data struct {
+			Centers []struct{ Code, Description string }
+			Members []struct{ Display string }
+		}
+		must(json.Unmarshal(raw, &data))
+		if login == admin {
+			if len(data.Centers) != 1 || data.Centers[0].Code != "DEV" || data.Centers[0].Description != "Engineering" ||
+				len(data.Members) != 3 || data.Members[0].Display != "Test User" {
+				t.Fatal("missing or duplicate directory options")
+			}
+		} else if data.Centers != nil || data.Members != nil {
+			t.Fatal("admin directory options visible to non-admin")
+		}
+	}
 	exec(`INSERT INTO usage_events(event_id,username,model,cost_usd,timestamp) VALUES('direct',$1,'fixture',20,now())`, owner)
 	policy, err := s.SaveServicePolicy(ctx, admin, "", ServicePolicyInput{Name: "pool", Groups: []string{"team"}, Models: []string{"fixture"}, MonthlyCents: 10000})
 	must(err)
