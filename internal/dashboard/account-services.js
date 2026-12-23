@@ -23,11 +23,15 @@
     const head=$(id).closest('table').tHead.rows[0];
     const th=document.createElement('th');th.textContent=label;head.insertBefore(th,head.cells[index])
   };
-  addHeader('key-rows','User / SA');
-  addHeader('key-rows','Created by',5);
+  // The combined inventory replaces the original Group column with the owner.
+  const keyHead=$('key-rows').closest('table').tHead.rows[0];
+  keyHead.cells[1].textContent='User / SA';
+  addHeader('key-rows','Created by',4);
+  const keyColumns=keyHead.cells.length;
+  $('key-rows').rows[0].cells[0].colSpan=keyColumns;
   addHeader('recent-rows','User / SA');
-  const ownerCell=(row,label)=>{
-    const td=row.insertCell(1);td.textContent=label||'User';td.style.color=label?'var(--pur)':'var(--blu)'
+  const ownerCell=(row,label,td=row.insertCell(1))=>{
+    td.textContent=label||'User';td.style.color=label?'var(--pur)':'var(--blu)'
   };
   $('key-rows').closest('.card').querySelector('.hint').textContent='Your user keys and keys for service accounts you manage';
   $('key-name').closest('.field').insertAdjacentHTML('beforebegin',`
@@ -74,16 +78,16 @@
     const humanKeys=human.value?.data||human.value?.keys||[];
     state.keys=humanKeys.map(k=>({...k,account:null}));
     for(const a of inventory?.inventory.accounts||[]){
-      for(const k of a.keys)state.keys.push({...k,account:a,group:a.kind==='group'?'Group':'Personal'})
+      for(const k of a.keys)state.keys.push({...k,account:a})
     }
     renderKeys();
     const body=$('key-rows');
     state.keys.forEach((k,i)=>{
       const row=body.rows[i],a=k.account;
-      ownerCell(row,a&&ownerLabel(a));
-      row.insertCell(5).textContent=a?(k.created_by||'Unknown'):'—';
+      ownerCell(row,a&&ownerLabel(a),row.cells[1]);
+      row.insertCell(4).textContent=a?(k.created_by||'Unknown'):'—';
       if(a&&!['active','revoked'].includes(k.status)){
-        row.cells[3].textContent=k.status;
+        row.cells[2].textContent=k.status;
         if(k.status!=='revoking')row.lastElementChild.replaceChildren()
       }
       const button=row.querySelector('[data-revoke]');
@@ -94,9 +98,9 @@
     });
     if(human.status==='rejected'||service.status==='rejected'){
       if(!state.keys.length)body.replaceChildren();
-      const cell=body.insertRow().insertCell();cell.colSpan=9;
+      const cell=body.insertRow().insertCell();cell.colSpan=keyColumns;
       cell.textContent='Could not load '+[human.status==='rejected'?'user':'',service.status==='rejected'?'service account':''].filter(Boolean).join(' and ')+' keys.'
-    }else if(!state.keys.length)body.rows[0].cells[0].colSpan=9;
+    }else if(!state.keys.length)body.rows[0].cells[0].colSpan=keyColumns;
     if(opening){
       const id=opening;opening=null;history.replaceState(null,'','/account?tab=keys');
       if(state.tab==='keys')openCreate(id)
