@@ -18,6 +18,8 @@ type ServiceKeyOwner struct {
 type ServiceKeyInfo struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
 	State      string     `json:"state"`
 	ExpiresAt  *time.Time `json:"expires_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
@@ -38,9 +40,10 @@ func (s *Store) ServiceKeyOwner(ctx context.Context, login, id string) (ServiceK
 		JOIN policy_subjects h ON h.subject_id=$3 AND h.tenant_id=a.tenant_id
 		JOIN partner_users u ON u.user_id::text=h.external_id AND u.active AND NOT u.key_revocation_pending
 		WHERE a.tenant_id=$1 AND a.subject_id=$2 AND p.external_id='sa:'||a.subject_id::text AND
-		(a.owner_id=$3 OR u.role IN ('admin','super_admin') OR
-		 (a.owner_kind='group' AND o.status='active' AND jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? o.external_id
-		 AND EXISTS(SELECT FROM service_account_managers m WHERE m.subject_id=a.subject_id AND m.manager_id=$3)))`,
+		(a.owner_id=$3 OR (a.owner_kind='group' AND u.role IN ('admin','super_admin')) OR
+		 (a.owner_kind='group' AND o.status='active'
+		 AND EXISTS(SELECT FROM service_account_managers m WHERE m.tenant_id=$1 AND m.subject_id=a.subject_id AND m.manager_id=$3
+		 AND (m.direct_assignment OR (jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? o.external_id)))))`,
 		tenant, id, actor).Scan(&out.Account, &out.Login)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrServiceOwner
@@ -91,9 +94,10 @@ func (s *Store) BeginServiceMint(ctx context.Context, m ServiceKeyOwner, op, nam
 			JOIN catalog_models c USING(tenant_id,model_id)
 			JOIN model_pricing r ON r.model=m.model_id
 			WHERE p.tenant_id=$1 AND p.policy_id=$2 AND p.retired_at IS NULL AND c.lifecycle='active' AND NOT r.deprecated
+			AND (p.dedicated_subject_id IS NULL OR p.dedicated_subject_id=$5)
 			AND m.model_id=ANY($3) AND (NOT (p.free_only OR $4) OR
 			(r.input_cost_per_mtok=0 AND r.output_cost_per_mtok=0 AND r.cache_read_cost_per_mtok=0 AND r.cache_write_cost_per_mtok=0))`,
-			m.Tenant, policy, pq.Array(models), free).Scan(&valid)
+			m.Tenant, policy, pq.Array(models), free, m.Account).Scan(&valid)
 		if err != nil {
 			return err
 		}
@@ -168,9 +172,16 @@ func (s *Store) BlockServiceMint(ctx context.Context, m ServiceKeyOwner, op stri
 	return err
 }
 
+// Resolve the recorded actor, even after they lose management access. Left
+// joins keep a key visible if the creator no longer has a current login.
+const serviceKeyCreatorSQL = ` FROM service_account_keys k
+ LEFT JOIN policy_subjects creator ON creator.tenant_id=k.tenant_id AND creator.subject_id=k.created_by AND creator.principal_type='partner_user'
+ LEFT JOIN partner_user_logins issuer ON issuer.user_id::text=creator.external_id AND issuer.is_current `
+
 func (s *Store) ServiceKeys(ctx context.Context, m ServiceKeyOwner) ([]ServiceKeyInfo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(key_id::text,''),name,state,expires_at,last_used_at FROM service_account_keys
-		WHERE tenant_id=$1 AND subject_id=$2 ORDER BY created_at DESC`, m.Tenant, m.Account)
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(k.key_id::text,''),k.name,k.state,k.expires_at,k.last_used_at,
+		coalesce(issuer.username,nullif(creator.display_name,''),'Unknown'),k.created_at`+serviceKeyCreatorSQL+`
+		WHERE k.tenant_id=$1 AND k.subject_id=$2 ORDER BY k.created_at DESC`, m.Tenant, m.Account)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +189,7 @@ func (s *Store) ServiceKeys(ctx context.Context, m ServiceKeyOwner) ([]ServiceKe
 	out := []ServiceKeyInfo{}
 	for rows.Next() {
 		var k ServiceKeyInfo
-		if err = rows.Scan(&k.ID, &k.Name, &k.State, &k.ExpiresAt, &k.LastUsedAt); err != nil {
+		if err = rows.Scan(&k.ID, &k.Name, &k.State, &k.ExpiresAt, &k.LastUsedAt, &k.CreatedBy, &k.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, k)

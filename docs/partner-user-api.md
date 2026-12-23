@@ -114,3 +114,22 @@ A partner user with `key_revocation_pending` set fails closed: the resolver
 returns no effective models until the revocation completes, matching the
 legacy entitlement endpoint. This is distinct from `PUT {"models": []}`, which
 is AIBH's explicit block-all, and from `DELETE`, which clears the restriction.
+
+### Personal service accounts
+
+Use the owner's partner user UUID for the same allowlist endpoint. One update
+applies to all of that person's personal service accounts. No additional
+request per service account or key rotation is required.
+
+The personal model picker uses the owner's current effective access. At
+inference, the service account pilot checks that access again and requires
+the requested model to be in the account's saved selection. For example,
+if the owner is restricted to hosted models A and B and the account selected
+A and C, only A can run. Clearing the restriction can restore C if it is
+still eligible; B remains unselected. Pricing, free-only, cap and token
+checks still apply. An already admitted request can finish.
+
+AIBH supplies the exact model IDs after evaluating cross-tool spend. The
+gateway does not infer this list from a model's price. Group service
+accounts use their assigned policy independently of a manager's personal
+allowlist.

@@ -13,18 +13,35 @@ import (
 )
 
 type personalCreate struct {
-	Group          string          `json:"group"`
-	Managers       []string        `json:"manager_subject_ids"`
-	Policy         string          `json:"sa_policy_id"`
-	PolicyRevision int64           `json:"policy_revision"`
-	CostCenter     string          `json:"cost_center"`
-	OwnerType      string          `json:"owner_type"`
-	Name           string          `json:"display_name"`
-	Purpose        string          `json:"purpose"`
-	Models         []string        `json:"models"`
-	FreeOnly       bool            `json:"free_only"`
-	Cap            json.RawMessage `json:"monthly_cap_usd"`
-	Revision       string          `json:"options_revision"`
+	Group          string   `json:"group"`
+	Managers       []string `json:"manager_subject_ids"`
+	DirectManagers []string `json:"direct_manager_subject_ids"`
+	Policy         string   `json:"sa_policy_id"`
+	PolicyRevision int64    `json:"policy_revision"`
+	Dedicated      *struct {
+		MonthlyUSD json.RawMessage `json:"monthly_usd"`
+		Tokens     int64           `json:"monthly_tokens"`
+	} `json:"dedicated_budget"`
+	CostCenter string          `json:"cost_center"`
+	OwnerType  string          `json:"owner_type"`
+	Name       string          `json:"display_name"`
+	Purpose    string          `json:"purpose"`
+	Models     []string        `json:"models"`
+	FreeOnly   bool            `json:"free_only"`
+	Cap        json.RawMessage `json:"monthly_cap_usd"`
+	Revision   string          `json:"options_revision"`
+}
+
+func (in personalCreate) groupInput(cap *int64) (storage.GroupAccountInput, error) {
+	g := storage.GroupAccountInput{Policy: in.Policy, Group: in.Group, Name: in.Name, Purpose: in.Purpose, CostCenter: in.CostCenter, Managers: in.Managers, DirectManagers: in.DirectManagers, Models: in.Models, PolicyRevision: in.PolicyRevision, CapCents: cap, FreeOnly: in.FreeOnly}
+	if in.Dedicated != nil {
+		cents, err := personalCap(in.Dedicated.MonthlyUSD)
+		if err != nil || cents == nil {
+			return g, storage.ErrServiceInvalid
+		}
+		g.Dedicated = &storage.DedicatedBudget{MonthlyCents: *cents, TokenLimit: in.Dedicated.Tokens}
+	}
+	return g, nil
 }
 
 // Parse exact cents without rounding a submitted fractional cent.
@@ -119,14 +136,16 @@ func (h *AdminHandler) PersonalServiceAccounts(gate *DashboardCountryGate) http.
 			}
 			var id string
 			if in.OwnerType == "group" {
-				id, err = h.store.CreateGroupAccount(r.Context(), login, r.Header.Get("Idempotency-Key"), storage.GroupAccountInput{
-					Group: in.Group, Managers: in.Managers, Policy: in.Policy, PolicyRevision: in.PolicyRevision, CostCenter: in.CostCenter,
-					Name: in.Name, Purpose: in.Purpose, Models: in.Models, FreeOnly: in.FreeOnly, CapCents: capCents,
-				})
+				group, e := in.groupInput(capCents)
+				if e != nil {
+					serviceFailure(w, e)
+					return
+				}
+				id, err = h.store.CreateGroupAccount(r.Context(), login, r.Header.Get("Idempotency-Key"), group)
 				result = map[string]string{"id": id, "login": "sa:" + id, "status": "pending"}
 				break
 			}
-			if in.Policy != "" || in.CostCenter != "" || in.Managers != nil || in.Group != "" || in.PolicyRevision != 0 {
+			if in.Dedicated != nil || in.Policy != "" || in.CostCenter != "" || in.Managers != nil || in.DirectManagers != nil || in.Group != "" || in.PolicyRevision != 0 {
 				http.Error(w, "personal ownership is server managed", 400)
 				return
 			}
@@ -145,6 +164,8 @@ func (h *AdminHandler) PersonalServiceAccounts(gate *DashboardCountryGate) http.
 			http.Error(w, "reload options or check the idempotency key", http.StatusConflict)
 		case errors.Is(err, storage.ErrServiceOwner), errors.Is(err, storage.ErrModelAccessSubjectInactive), errors.Is(err, storage.ErrModelAccessTenantSuspended):
 			http.Error(w, "active personal owner required", http.StatusForbidden)
+		case errors.Is(err, storage.ErrServiceCapLimit):
+			http.Error(w, "Spending cap exceeds the monthly limit. Lower the cap or leave it blank.", http.StatusBadRequest)
 		case errors.Is(err, storage.ErrServiceInvalid):
 			http.Error(w, "invalid service account settings", http.StatusBadRequest)
 		default:

@@ -115,10 +115,12 @@ func (s *Store) AdmitService(ctx context.Context, login, keyID, model string) (U
 			(SELECT COALESCE(sum(spent_usd)*100000000,0)::bigint FROM service_admissions WHERE tenant_id=$1 AND payer_id=$2 AND settled_at>=date_trunc('month',now())),
 			(SELECT COALESCE(sum(tokens),0) FROM service_admissions WHERE tenant_id=$1 AND payer_id=$2 AND settled_at>=date_trunc('month',now()))
 			FROM service_account_policies p WHERE p.tenant_id=$1 AND p.policy_id=$2 AND p.retired_at IS NULL
+			AND (p.dedicated_subject_id IS NULL OR p.dedicated_subject_id=$3)
 			AND EXISTS(SELECT FROM service_account_managers m JOIN policy_subjects ps ON ps.subject_id=m.manager_id
 			JOIN partner_users u ON u.user_id::text=ps.external_id JOIN policy_subjects g ON g.subject_id=$4
 			WHERE m.tenant_id=$1 AND m.subject_id=$3 AND ps.status='active' AND u.active AND NOT u.key_revocation_pending
-			AND jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? g.external_id)`,
+			AND EXISTS(SELECT FROM partner_user_logins l WHERE l.user_id=u.user_id AND l.is_current)
+			AND (m.direct_assignment OR (jsonb_typeof(u.tags->'groups')='array' AND (u.tags->'groups') ? g.external_id)))`,
 			tenant, policy, id, owner).Scan(&a.PolicyRevision, &a.PolicyFreeOnly, &b.ParentLimit, &b.TokenLimit, pq.Array(&a.Eligible), &b.ParentSpent, &b.TokensUsed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return deny("service_account_unavailable")

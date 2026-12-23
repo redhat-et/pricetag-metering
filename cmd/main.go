@@ -534,6 +534,23 @@ func main() {
 		}
 		mux.HandleFunc("/api/v1/me/keys", sessionAuth(onboardedKeys(adminHandler.HandleMyKeys)))
 		if cfg.ServiceAccountPreviewOrigin != "" {
+			if cfg.ServiceAccountDashboard {
+				ui := func(next http.HandlerFunc) http.HandlerFunc {
+					return sessionAuth(onboardedKeys(handler.RequireBrowserOrigin(cfg.ServiceAccountPreviewOrigin, next)))
+				}
+				mux.HandleFunc("GET /service-accounts", ui(adminHandler.ServicePage))
+				mux.HandleFunc("GET /api/v1/service-accounts/dashboard", ui(adminHandler.ServiceDashboard(dashboardGate)))
+				mux.HandleFunc("GET /api/v1/me/service-inventory", ui(adminHandler.MyServiceInventory))
+				mux.HandleFunc("GET /api/v1/me/usage/actors", ui(adminHandler.MyActorUsage(dashboardGate)))
+				mux.HandleFunc("GET /api/v1/service-accounts/{id}/usage", ui(adminHandler.ServiceUsage(dashboardGate)))
+				mux.HandleFunc("PUT /api/v1/service-accounts/{id}/group", ui(adminHandler.UpdateGroup))
+				mux.HandleFunc("PUT /api/v1/service-accounts/{id}/details", ui(adminHandler.UpdateServiceDetails))
+				mux.HandleFunc("POST /api/v1/service-accounts/{id}/enable", ui(adminHandler.EnableService))
+				mux.HandleFunc("DELETE /api/v1/admin/service-account-policies/{id}", ui(adminHandler.RetireServicePolicy))
+				if cfg.ServiceAccountSetupOnly {
+					mux.HandleFunc("POST /api/v1/service-accounts/{id}/disable", ui(adminHandler.DisablePendingService))
+				}
+			}
 			preview := sessionAuth(onboardedKeys(handler.RequireBrowserOrigin(cfg.ServiceAccountPreviewOrigin,
 				adminHandler.PersonalServiceAccounts(dashboardGate))))
 			mux.HandleFunc("/api/v1/service-accounts", preview)
@@ -664,8 +681,12 @@ func main() {
 		mux.HandleFunc("/ready", readyHandler)
 	}
 
+	bindHost := ""
+	if cfg.ServiceAccountDashboard && cfg.OIDC.DevelopmentMode && cfg.OIDC.TestLogin {
+		bindHost = "127.0.0.1"
+	}
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              bindHost + ":" + cfg.Port,
 		Handler:           instrument(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -686,7 +707,7 @@ func main() {
 	// listener, and /metrics stays out of the mux so it is never
 	// instrumented (which would double-count and recurse).
 	metricsServer := &http.Server{
-		Addr:              ":" + cfg.MetricsPort,
+		Addr:              bindHost + ":" + cfg.MetricsPort,
 		Handler:           metrics.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

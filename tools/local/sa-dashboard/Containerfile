@@ -1,0 +1,10 @@
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /meter ./cmd && \
+    CGO_ENABLED=0 go build -trimpath -o /mock ./tools/local/oidc-mock && \
+    CGO_ENABLED=0 go build -trimpath -o /fixture ./tools/local/sa-dashboard
+FROM scratch
+COPY --from=build /meter /mock /fixture /
+USER 1001
+ENTRYPOINT ["/fixture"]

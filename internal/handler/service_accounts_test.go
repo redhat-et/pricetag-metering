@@ -104,7 +104,10 @@ func TestPersonalServicePreview(t *testing.T) {
 	for _, bad := range []string{"paid", "missing", "hidden", "Free"} {
 		call(alice, "", strings.Replace(body, `"free"`, fmt.Sprintf("%q", bad), 1), origin, 400)
 	}
-	for _, bad := range []string{"20.001", "100.01", "-1", `"20"`} {
+	if !strings.Contains(call(alice, "", strings.Replace(body, "20.01", "100.01", 1), origin, 400), "exceeds the monthly limit") {
+		t.Fatal("missing cap limit explanation")
+	}
+	for _, bad := range []string{"20.001", "-1", `"20"`} {
 		call(alice, "", strings.Replace(body, "20.01", bad, 1), origin, 400)
 	}
 	first := call(alice, "", body, origin, 200)

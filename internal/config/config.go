@@ -142,6 +142,8 @@ type Config struct {
 	// Empty keeps the pending-only service account API unregistered.
 	ServiceAccountPreviewOrigin string
 	ServiceAccountPilot         bool
+	ServiceAccountDashboard     bool
+	ServiceAccountSetupOnly     bool
 	ServiceAccountPilotUsers    []string
 
 	// DBMaxOpenConns caps open connections in each database pool
@@ -186,6 +188,9 @@ type Config struct {
 	// IdP group claims, which breaks key management and onboarding. Local
 	// demos can opt back in with KEY_LOGIN_ENABLED=true.
 	KeyLoginEnabled bool
+	// When configured, key login is limited to named, active non-admins.
+	KeyLoginUsers    []string
+	keyLoginUsersSet bool
 
 	// DefaultGroup is attributed to callers whose group cannot be
 	// resolved from a header or from the Kubernetes adapter.
@@ -551,6 +556,8 @@ func Load() Config {
 		ModelAccessEnforcement:      envDefault("MODEL_ACCESS_ENFORCEMENT", "off"),
 		ServiceAccountPreviewOrigin: normalizePublicOrigin(os.Getenv("SERVICE_ACCOUNT_PREVIEW_ORIGIN")),
 		ServiceAccountPilot:         envBool("SERVICE_ACCOUNT_PILOT", false),
+		ServiceAccountDashboard:     envBool("SERVICE_ACCOUNT_DASHBOARD", false),
+		ServiceAccountSetupOnly:     envBool("SERVICE_ACCOUNT_SETUP_ONLY", false),
 		ServiceAccountPilotUsers:    envList("SERVICE_ACCOUNT_PILOT_USERS"),
 		DBMaxOpenConns:              envInt("DB_MAX_OPEN_CONNS", 50),
 		ManagementAPISecret:         os.Getenv("MANAGEMENT_API_SECRET"),
@@ -641,7 +648,9 @@ func Load() Config {
 			RequiredGroups:      envListDefault("ACCESS_REQUIRED_GROUPS", []string{"enmaas-users"}),
 			AllowUnknownCountry: envBool("ACCESS_UNKNOWN_COUNTRY_ALLOW", false),
 		},
-		KeyLoginEnabled: envBool("KEY_LOGIN_ENABLED", !oidcEnabled),
+		KeyLoginEnabled:  envBool("KEY_LOGIN_ENABLED", !oidcEnabled),
+		KeyLoginUsers:    envList("KEY_LOGIN_USERS"),
+		keyLoginUsersSet: func() bool { _, ok := os.LookupEnv("KEY_LOGIN_USERS"); return ok }(),
 		OIDC: OIDC{
 			Enabled:               oidcEnabled,
 			ClaimsDebug:           envBool("OIDC_CLAIMS_DEBUG", false),
@@ -691,6 +700,12 @@ func parseDeploymentModeOrRaw(raw string) DeploymentMode {
 // Validate rejects enum-valued settings that Load keeps raw so a typo fails
 // startup instead of silently running the wrong workload.
 func (c Config) Validate() error {
+	if c.keyLoginUsersSet && len(c.KeyLoginUsers) == 0 {
+		return fmt.Errorf("KEY_LOGIN_USERS must name at least one login when set")
+	}
+	if len(c.KeyLoginUsers) > 0 && (!c.SessionCookieSecure || !strings.HasPrefix(c.Welcome.DashboardURL, "https://")) {
+		return fmt.Errorf("KEY_LOGIN_USERS requires secure cookies and an HTTPS WELCOME_DASHBOARD_URL")
+	}
 	if _, err := ParseMeteringMode(string(c.MeteringMode)); err != nil {
 		return err
 	}
@@ -734,9 +749,16 @@ func (c Config) Validate() error {
 	if c.ServiceAccountPilot && (c.ServiceAccountPreviewOrigin == "" || !c.M2MAuthRequired || strings.TrimSpace(c.M2MSharedSecret) == "" || c.ModelAccessEnforcement != "enforce" || c.PartnerUserKeyGroup == "" || !c.QuotaEnforcementEnabled || (c.MonthSpendEnabled && !c.MonthSpendWrites)) {
 		return fmt.Errorf("SERVICE_ACCOUNT_PILOT requires preview origin, M2M authentication, enforced model access and a key group")
 	}
+	if c.ServiceAccountSetupOnly && (!c.ServiceAccountDashboard || c.ServiceAccountPilot || c.ServiceAccountPreviewOrigin == "" || !c.OIDC.Enabled || c.OIDC.DevelopmentMode || !c.SessionCookieSecure || c.ModelAccessEnforcement != "enforce" || !c.QuotaEnforcementEnabled || c.Onboarding.Mode != OnboardingEnforce) {
+		return fmt.Errorf("SERVICE_ACCOUNT_SETUP_ONLY requires a dashboard origin, secure OIDC, enforced onboarding, model and quota checks, and issuance disabled")
+	}
+	if c.ServiceAccountDashboard && !c.ServiceAccountPilot && !c.ServiceAccountSetupOnly {
+		return fmt.Errorf("SERVICE_ACCOUNT_DASHBOARD requires SERVICE_ACCOUNT_PILOT")
+	}
 	if c.ServiceAccountPreviewOrigin != "" {
 		u, err := url.Parse(c.ServiceAccountPreviewOrigin)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Scheme+"://"+u.Host != c.ServiceAccountPreviewOrigin {
+		local := err == nil && c.OIDC.Enabled && c.OIDC.DevelopmentMode && !c.SessionCookieSecure && u.Scheme == "http" && isLoopbackHost(u.Hostname())
+		if err != nil || (u.Scheme != "https" && !local) || u.Hostname() == "" || u.User != nil || u.Scheme+"://"+u.Host != c.ServiceAccountPreviewOrigin {
 			return fmt.Errorf("SERVICE_ACCOUNT_PREVIEW_ORIGIN must be an HTTPS origin")
 		}
 	}
