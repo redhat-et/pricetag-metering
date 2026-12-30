@@ -7,7 +7,10 @@ import (
 )
 
 func TestPiePalettesHaveUniqueColors(t *testing.T) {
-	files := []string{"account.html", "dashboard.html", "manager.html", "user-dashboard.html"}
+	// account.html has no local palette: its model charts use the shared
+	// registry in model-colors.js. These pages still color non-model slices
+	// from their own categorical palettes.
+	files := []string{"dashboard.html", "manager.html", "user-dashboard.html"}
 	paletteRE := regexp.MustCompile(`(?m)(?:const|var) (?:COLORS|PIE_COLORS)\s*=\s*\[([^\]]+)\]`)
 	hexRE := regexp.MustCompile(`'#[0-9a-fA-F]{6}'`)
 

@@ -57,6 +57,13 @@ func (h *PartnerOrgHandler) ServeManager(w http.ResponseWriter, r *http.Request)
 	}
 	data, err = dashboard.ForMode(data, h.cfg.StandaloneManagement())
 	if err != nil {
+		slog.Error("manager template mode failed", "error", err)
+		http.Error(w, "manager page not available", http.StatusInternalServerError)
+		return
+	}
+	data, err = dashboard.WithModelColors(data, modelColorScope(r, h.cfg))
+	if err != nil {
+		slog.Error("manager model colors unavailable", "error", err)
 		http.Error(w, "manager page not available", http.StatusInternalServerError)
 		return
 	}
@@ -64,7 +71,8 @@ func (h *PartnerOrgHandler) ServeManager(w http.ResponseWriter, r *http.Request)
 		data = dashboard.WithSessionDialog(data)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
 	w.Write(data)
 }
 

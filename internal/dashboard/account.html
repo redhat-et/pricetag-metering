@@ -240,7 +240,7 @@
   <div class="ab-right">
     <div class="identity"><b id="who-name">…</b><span id="who-sub"></span></div>
      <button class="pricing-btn" id="pricing-open">Pricing</button>
-     <button class="logout" onclick="location.href='/logout'">Logout</button>
+     <button class="logout" onclick="try{if(typeof ModelColors!=='undefined')ModelColors.clear();else sessionStorage.removeItem('enmaas-model-colors-v1');}catch(e){}location.href='/logout'">Logout</button>
   </div>
 </header>
 
@@ -564,10 +564,14 @@
 </script>
 
 <script>
+/* MODEL_COLORS */
 (function () {
   var state = {tab:'usage', admin:false, keysAllowed:true, usageVisible: document.documentElement.getAttribute('data-usage-visible') !== 'false', range:'mtd', from:'', to:'', keys:[], models:[], overview:null, revokeId:'', animateUsage:true, modelMetric:'cost', splitMetric:'cost', tableSort:{key:'cost',dir:'desc'}, timeline:[], tlMetric:'tokens'};
-  var COLORS = ['#4da0f8','#eba830','#a88cf8','#38d4c2','#e8554e','#f778ba','#b8d94a','#6e7bf2','#b07a48','#ff8c69','#79c0ff','#d2a8ff','#56d4dd','#e3b341','#8090a8'];
   var selfTlChart = null;
+  // Resolve after the models response seeds the shared color registry so the
+  // timeline and recent feed cannot claim colors in network-arrival order.
+  var modelColorsReady = Promise.resolve();
+  var usageGeneration = 0, recentGeneration = 0;
 
   function $(id){ return document.getElementById(id); }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g,function(c){
@@ -733,42 +737,59 @@
   /* ---------------- usage ---------------- */
   function loadUsage(){
     if(!state.usageVisible) return;
+    var gen = ++usageGeneration;
     $('usage-sub').textContent = rangeLabel() + ' · updated ' + new Date().toLocaleTimeString();
     api('/api/v1/me/usage/summary?'+rangeQuery()).then(function(d){
+      if(gen !== usageGeneration) return;
       state.overview = d.overview || {};
       var o = state.overview;
       $('kpi-spend').textContent = preciseMoney(o.total_cost_usd);
       $('kpi-requests').textContent = compact(o.total_requests);
       $('kpi-tokens').textContent = compact(o.total_tokens);
-    }).catch(function(){ toast('Could not load usage', true); });
+    }).catch(function(){ if(gen === usageGeneration) toast('Could not load usage', true); });
 
-    api('/api/v1/me/usage/models?'+rangeQuery()).then(function(rows){
-      state.models = rows || [];
+    var colorsReady = api('/api/v1/me/usage/models?'+rangeQuery()).then(function(rows){
+      if(gen !== usageGeneration) return;
+      state.models = Array.isArray(rows) ? rows : [];
       renderModels();
     }).catch(function(){
+      if(gen !== usageGeneration) return;
       $('model-rows').innerHTML='<tr><td colspan="6"><div class="empty">Could not load model usage.</div></td></tr>';
     });
+    modelColorsReady = colorsReady;
 
     api('/api/v1/me/usage/timeline?'+rangeQuery()).then(function(buckets){
-      state.timeline = buckets || [];
-      renderSelfTimeline();
+      return colorsReady.then(function(){
+        if(gen !== usageGeneration) return;
+        state.timeline = Array.isArray(buckets) ? buckets : [];
+        renderSelfTimeline();
+      });
     }).catch(function(){
-      state.timeline = [];
-      renderSelfTimeline();
+      return colorsReady.then(function(){
+        if(gen !== usageGeneration) return;
+        state.timeline = [];
+        renderSelfTimeline();
+      });
     });
 
-    loadRecent();
+    loadRecent(colorsReady);
   }
 
-  function loadRecent(){
+  function loadRecent(colorsReady){
     var btn=$('recent-refresh');
+    var rgen = ++recentGeneration;
+    colorsReady = colorsReady || modelColorsReady || Promise.resolve();
     if(btn){ btn.classList.add('spinning'); btn.disabled=true; }
     return api('/api/v1/me/usage/recent?limit=20').then(function(rows){
-      renderRecent(rows || []);
+      return colorsReady.then(function(){
+        if(rgen !== recentGeneration) return;
+        renderRecent(Array.isArray(rows) ? rows : []);
+      });
     }).catch(function(){
+      if(rgen !== recentGeneration) return;
       $('recent-rows').innerHTML='<tr><td colspan="11"><div class="empty">Could not load transactions.</div></td></tr>';
     }).then(function(){
-      if(btn){ btn.classList.remove('spinning'); btn.disabled=false; }
+      if(rgen === recentGeneration && btn){ btn.classList.remove('spinning'); btn.disabled=false; }
     });
   }
 
@@ -829,6 +850,7 @@
     }
     wrap.hidden=false; empty.hidden=true;
     var series=top.concat(tail.length?['__other__']:[]);
+    ModelColors.register(top);
     function dataFor(day,n){
       if(n==='__other__') return tail.reduce(function(s,x){ return s+((byDay[day]&&byDay[day][x])||0); },0);
       return (byDay[day]&&byDay[day][n])||0;
@@ -837,9 +859,9 @@
       var dt=new Date(d+'T00:00:00');
       return isNaN(dt) ? d : dt.toLocaleDateString('en-US',{month:'short',day:'numeric'});
     });
-    var ds=series.map(function(n,i){
+    var ds=series.map(function(n){
       var other=n==='__other__';
-      var color=other?'#5b6b82':COLORS[i%COLORS.length];
+      var color=other?ModelColors.OTHER_COLOR:ModelColors.color(n);
       return {label:other?'Other':n,data:days.map(function(d){ return dataFor(d,n); }),
         borderColor:color,backgroundColor:color+'22',tension:.3,fill:false,pointRadius:2,borderWidth:2};
     });
@@ -869,6 +891,7 @@
     function value(r){ return metric==='tokens' ? (r.total_tokens||0) : metric==='requests' ? (r.requests||0) : (r.cost_usd||0); }
     function display(v){ return metric==='cost' ? preciseMoney(v) : compact(v); }
     var rows = state.models.slice().sort(function(a,b){ return value(b)-value(a); });
+    ModelColors.register(rows.slice().sort(function(a,b){ return (b.total_tokens||0)-(a.total_tokens||0); }).map(function(r){ return r.model; }));
     var total = rows.reduce(function(s,r){ return s+value(r); },0);
     if(changed !== 'split'){
       $('model-total-label').textContent=metric;
@@ -885,7 +908,7 @@
     var segs=[], acc=0, legend='';
     top.forEach(function(r,i){
       var pct = total>0 ? (value(r)/total*100) : 0;
-      var color = r._other ? '#5b6b82' : COLORS[i%COLORS.length];
+      var color = r._other ? ModelColors.OTHER_COLOR : ModelColors.color(r.model);
       segs.push(color+' '+acc.toFixed(2)+'% '+(acc+pct).toFixed(2)+'%');
       acc += pct;
       legend += '<div class="legend-row"><span class="sw" style="background:'+color+'"></span>'+
@@ -985,21 +1008,16 @@
     el._animationFrame=requestAnimationFrame(tick);
   }
 
-  var MODEL_PALETTE=['#58a6ff','#3fb950','#d29922','#bc8cff','#39d2c0','#f85149','#f778ba','#79c0ff','#7ee787','#ffa657','#a5d6ff','#ff7b72'];
   function rgba(hex,a){
     var n=parseInt(String(hex).replace('#',''),16);
     return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';
   }
-  // Stable colour per model name, so the same model keeps its colour across
-  // the detail table and the recent feed.
-  function modelColor(model){
-    var s=String(model||''), h=0;
-    for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
-    return MODEL_PALETTE[h%MODEL_PALETTE.length];
-  }
+  // ModelColors comes from the shared registry injected at the MODEL_COLORS
+  // marker. It is session-scoped so the same model keeps one color across
+  // every chart, table and page.
   function modelChip(model){
     if(!model) return '—';
-    var c=modelColor(model);
+    var c=ModelColors.color(model);
     return '<span class="model-chip" style="color:'+c+';background:'+rgba(c,.12)+';border-color:'+rgba(c,.4)+'">'+
       '<span class="mdot" style="background:'+c+'"></span>'+
       '<span class="mname" title="'+esc(model)+'">'+esc(model)+'</span></span>';
@@ -1056,6 +1074,7 @@
        $('recent-rows').innerHTML='<tr><td colspan="11"><div class="empty"><b>No transactions yet</b>Requests appear here as soon as your tools use a key.</div></td></tr>';
       return;
     }
+    ModelColors.register(rows.map(function(e){ return e.model; }));
     $('recent-rows').innerHTML = rows.map(function(e){
       var st=statusMeta(e.status_code);
       var client=friendlyClient(e.user_agent);

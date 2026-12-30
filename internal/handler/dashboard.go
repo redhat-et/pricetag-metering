@@ -31,6 +31,13 @@ func (h *DashboardHandler) ServeDashboard(w http.ResponseWriter, r *http.Request
 	}
 	data, err = dashboard.ForMode(data, h.cfg.StandaloneManagement())
 	if err != nil {
+		slog.Error("dashboard template mode failed", "error", err)
+		http.Error(w, "dashboard not available", http.StatusInternalServerError)
+		return
+	}
+	data, err = dashboard.WithModelColors(data, modelColorScope(r, h.cfg))
+	if err != nil {
+		slog.Error("dashboard model colors unavailable", "error", err)
 		http.Error(w, "dashboard not available", http.StatusInternalServerError)
 		return
 	}

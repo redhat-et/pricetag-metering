@@ -13,10 +13,10 @@ import (
 // silently shipping a divergent page. The marker scan in mode_test.go cannot
 // catch that class of drift; only a byte compare can.
 var clusterGoldenHashes = map[string]string{
-	"account.html":   "92ed24e51539135839d96a7bb82da669856922934551d60bd5ff334d22688d43",
+	"account.html":   "36859a6abdaea68d3561336b10adc9a1aa0e8288b8d65decb482d03f33deea90",
 	"admin.html":     "bdcdcbe4b52c87f77c49b08d9ce4e2fc75b8ee53d82e54579f85e68587f95f00",
-	"dashboard.html": "cb84b28c486c654020d4b30e72412c4d397e0a1188f0e3d06b954ab70c036bc5",
-	"manager.html":   "e61803baa41434fb090bd7122e4278ff8d2994be744f364a833dacc7ea5dfff5",
+	"dashboard.html": "1efdbfd7e4867562e1f5967457c54102baa9697938d71e507653bc68b3372626",
+	"manager.html":   "e3590885d64b2bbd2fc7983df3d348109974d67257dab47ec7fc6d63016f0b9f",
 }
 
 // TestClusterModeBytesMatchMain guards the byte-identical guarantee.

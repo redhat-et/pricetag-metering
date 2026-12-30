@@ -55,6 +55,9 @@ button:hover{opacity:.9}
 </div>
 <script>
 if(location.search.includes('error=invalid'))document.getElementById('err').style.display='block';
+// The next user of this tab must not inherit the previous user's model
+// names or color assignments from sessionStorage.
+try{sessionStorage.removeItem('enmaas-model-colors-v1');}catch(e){}
 </script>
 </body>
 </html>

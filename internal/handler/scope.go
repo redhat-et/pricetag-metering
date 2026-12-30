@@ -2,12 +2,18 @@ package handler
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
 
 	"github.com/redhat-et/pricetag-metering/internal/config"
 	"github.com/redhat-et/pricetag-metering/internal/storage"
@@ -17,6 +23,39 @@ import (
 // user while viewing-as). All scope math runs against this.
 func caller(r *http.Request, cfg config.Config) string {
 	return r.Header.Get(cfg.UserHeader)
+}
+
+var (
+	fallbackColorScopeOnce sync.Once
+	fallbackColorScopeKey  []byte
+)
+
+func modelColorScopeKey() []byte {
+	if secret := strings.TrimSpace(os.Getenv("SESSION_SECRET")); secret != "" {
+		return []byte(secret)
+	}
+	fallbackColorScopeOnce.Do(func() {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			panic("failed to generate model color scope key: " + err.Error())
+		}
+		fallbackColorScopeKey = key
+	})
+	return fallbackColorScopeKey
+}
+
+// modelColorScope returns a short keyed HMAC of the effective caller so the
+// browser's per-tab model color registry resets across login or impersonation
+// switches without storing raw usernames in HTML or sessionStorage.
+func modelColorScope(r *http.Request, cfg config.Config) string {
+	identity := strings.TrimSpace(caller(r, cfg))
+	if identity == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, modelColorScopeKey())
+	mac.Write([]byte("model-color-scope:"))
+	mac.Write([]byte(identity))
+	return hex.EncodeToString(mac.Sum(nil)[:8])
 }
 
 // ApplyScope resolves the usernames a dashboard caller may query. Admins with

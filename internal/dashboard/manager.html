@@ -845,6 +845,7 @@ let selfMode=false;    // no direct reports: the /me/* self-pinned endpoints bac
 // scoped non-admins to themselves, which is why the chart used to sit empty
 // for a manager with a busy team.
 const PIE_COLORS=['#4da0f8','#eba830','#a88cf8','#38d4c2','#e8554e','#f778ba','#b8d94a','#6e7bf2','#b07a48','#ff8c69','#79c0ff','#d2a8ff','#56d4dd','#e3b341','#8090a8'];
+/* MODEL_COLORS */
 var savingsRef='claude-opus-4-8', modelMetric='tokens', userPieMetric='cost';
 //MODE:cluster
 var chartsCache=null, hvChart=null, modelChart=null, userChart=null;
@@ -875,6 +876,10 @@ function chartFailure(error){
 }
 async function chartJSON(url){const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);return response.json();}
 //MODE:end
+function registerChartModelColors(){
+  const models=(chartsCache&&chartsCache.models)||[];
+  ModelColors.register(models.slice().sort((a,b)=>(b.total_tokens||0)-(a.total_tokens||0)).map(m=>m.model));
+}
 async function loadCharts(){
 //MODE:standalone
   const generation=++chartsGeneration;
@@ -897,6 +902,9 @@ async function loadCharts(){
 //MODE:end
     if(!d||!d.overview)throw new Error(d.error||'charts failed');
     chartsCache=d;
+    // Seed before the timeline so its metric-specific top 7 cannot claim
+    // colors ahead of the token-ranked model list.
+    registerChartModelColors();
 //MODE:standalone
     document.getElementById('tlPanel').style.display='';
 //MODE:end
@@ -934,6 +942,7 @@ async function loadSelfCharts(overview){
     };
     const panel=document.getElementById('tlPanel');
     if(panel)panel.style.display=chartsCache.timeline.length?'':'none';
+    registerChartModelColors();
     renderTimeline(chartsCache.timeline);
     renderSavedKPI(ov);
     renderPies();
@@ -960,6 +969,7 @@ async function loadSelfCharts(){
     chartsCache={overview:ov,models:mo,users:us,timeline:[]};
     // No self-scoped timeline endpoint is available.
     document.getElementById('tlPanel').style.display='none';
+    registerChartModelColors();
     renderSavedKPI(ov);
     renderPies();
   }catch(e){if(chartsGeneration===generation)chartFailure(e);}
@@ -1065,7 +1075,6 @@ function renderTimeline(buckets){
     totals.set(b.series,(totals.get(b.series)||0)+v);
   }
   const days=Object.keys(byDay).sort();
-  const palette=['#4da0f8','#3dcc6e','#eba830','#a88cf8','#38d4c2','#e8554e','#8090a8'];
   // Rank by the selected metric over the whole window. The old code took
   // the first seven series in query order, which surfaced zero-use models
   // and hid real traffic (for example DeepSeek) further down the alphabet.
@@ -1073,12 +1082,13 @@ function renderTimeline(buckets){
   const top=ranked.slice(0,7).map(([n])=>n);
   const tail=ranked.slice(7).map(([n])=>n);
   const series=top.concat(tail.length?['__other__']:[]);
+  ModelColors.register(top);
   const dataFor=(day,n)=>n==='__other__'
     ? tail.reduce((sum,x)=>sum+((byDay[day]&&byDay[day][x])||0),0)
     : ((byDay[day]&&byDay[day][n])||0);
-  const ds=series.map((n,i)=>{
+  const ds=series.map(n=>{
     const other=n==='__other__';
-    const color=other?'#5b6b82':palette[i%palette.length];
+    const color=other?ModelColors.OTHER_COLOR:ModelColors.color(n);
     return {label:other?'Other':n,data:days.map(d=>dataFor(d,n)),
       borderColor:color,backgroundColor:color+'22',tension:.3,fill:false,pointRadius:2,borderWidth:2};
   });
@@ -1158,7 +1168,7 @@ function renderPies(){
   const topM=ranked.slice(0,TOPN), tail=ranked.slice(TOPN);
   const pieM=topM.concat(tail.length?[{name:'Other — '+tail.length+' models',val:tail.reduce((s,d)=>s+d.val,0),other:true}]:[]);
   const mv=pieM.map(d=>d.val);
-  const mColors=pieM.map((d,i)=>d.other?'#5b6b82':PIE_COLORS[i%PIE_COLORS.length]);
+  const mColors=pieM.map(d=>d.other?ModelColors.OTHER_COLOR:ModelColors.color(d.name));
   const mLabel=d=>{const n=d.name.length>26?d.name.slice(0,25)+'…':d.name;return n+' — '+pieFmt(d.val,modelMetric);};
   if(modelChart)modelChart.destroy();
   modelChart=new Chart(document.getElementById('modelChart'),{
@@ -1178,7 +1188,7 @@ function renderPies(){
   const topU=rankedU.slice(0,TOPN), tailU=rankedU.slice(TOPN);
   const pieU=topU.concat(tailU.length?[{name:'Other — '+tailU.length+' users',val:tailU.reduce((s,d)=>s+d.val,0),other:true}]:[]);
   const uv=pieU.map(d=>d.val);
-  const uColors=pieU.map((d,i)=>d.other?'#5b6b82':PIE_COLORS[i%PIE_COLORS.length]);
+  const uColors=pieU.map((d,i)=>d.other?ModelColors.OTHER_COLOR:PIE_COLORS[i%PIE_COLORS.length]);
   const uLabelParts=pieU.map(d=>{
     const n=d.name.length>26?d.name.slice(0,25)+'…':d.name;
     return {name:n,rest:' — '+pieFmt(d.val,userPieMetric)};

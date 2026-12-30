@@ -3,6 +3,7 @@ package handler
 import (
 	"html"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -37,6 +38,13 @@ func (h *AccountHandler) ServeAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err = dashboard.ForMode(data, h.cfg.StandaloneManagement())
 	if err != nil {
+		slog.Error("account template mode failed", "error", err)
+		http.Error(w, "page not available", http.StatusInternalServerError)
+		return
+	}
+	data, err = dashboard.WithModelColors(data, modelColorScope(r, h.cfg))
+	if err != nil {
+		slog.Error("account model colors unavailable", "error", err)
 		http.Error(w, "page not available", http.StatusInternalServerError)
 		return
 	}
@@ -78,6 +86,7 @@ func (h *AccountHandler) ServeAccount(w http.ResponseWriter, r *http.Request) {
 		page = string(dashboard.WithSessionDialog([]byte(page)))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
 	_, _ = w.Write([]byte(page))
 }
